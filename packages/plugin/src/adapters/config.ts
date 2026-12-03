@@ -2,9 +2,11 @@ import { isAbsolute, join, resolve } from 'node:path';
 import Schema from '@deepseek-ai/schemastery';
 import { resolveDshHome, expandHomePath } from '@deepseek-ai/dsh-home-paths';
 import type { TraceLevel } from '@wahhheee/stash-core';
+import type { MemoryScope } from '../page-types.ts';
 
 export interface Config {
   enabled?: boolean;
+  defaultMemoryScope?: MemoryScope;
   compactionNotes?: boolean;
   subagentWrite?: boolean;
   trace?: TraceLevel;
@@ -20,6 +22,10 @@ export interface Config {
 
 export const Config = Schema.object({
   enabled: Schema.boolean().default(true).description('记忆总开关。'),
+  defaultMemoryScope: Schema.union(['workspace', 'session'])
+    .default('workspace')
+    .description('没有上次浏览位置时，记忆页默认打开的范围。')
+    .volatile(),
   compactionNotes: Schema.boolean()
     .default(true)
     .description('开启后，模型可以在 DSH 生成摘要前把有用的结论补记到 stash。')

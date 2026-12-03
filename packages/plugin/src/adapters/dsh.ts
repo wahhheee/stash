@@ -55,7 +55,7 @@ export class StashService extends TypertRemoteService {
     const memory = new MemoryAdapter(ctx, this.runtime.config, this.runtime.trace);
     this.memory = memory;
     this.supportsNotes = watchCompaction(ctx, memory, () => config.compactionNotes.get());
-    this.page = new MemoryPage(memory);
+    this.page = new MemoryPage(memory, () => config.defaultMemoryScope.get());
     const logger = ctx.logger('stash');
     ctx.effect(
       () =>

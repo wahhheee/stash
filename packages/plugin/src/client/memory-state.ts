@@ -1,9 +1,9 @@
 import type { NoteForm } from '@wahhheee/stash-core';
 import { historyTarget } from '@wahhheee/stash-core/refs';
-import type { MemoryPageData, PageMutationResult } from '../page-types.ts';
+import type { MemoryPageData, MemoryScope, PageMutationResult } from '../page-types.ts';
 import type { Translate } from './memory-controls.tsx';
 
-export type MemoryScope = 'workspace' | 'session';
+export type { MemoryScope } from '../page-types.ts';
 export type MemorySection = 'notes' | 'rules' | 'maintenance' | 'preferences';
 
 export type MemoryDraft = {

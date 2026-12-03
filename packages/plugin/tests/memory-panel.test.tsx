@@ -43,6 +43,7 @@ const note = (
 
 function fixture(patch: Partial<MemoryPageData> = {}, props: Partial<MemoryPanelProps> = {}) {
   const data: MemoryPageData = {
+    defaultMemoryScope: 'workspace',
     sessionEditable: true,
     workspaceId: 'w',
     title: '工程',
@@ -137,11 +138,11 @@ async function newDraft() {
   input(zh.content, '# 保存说明\n\n这是正文。');
 }
 
-it('默认会话列表，新建只开启表单；字段校验后创建并展示正文，返回可见计数与笔记', async () => {
+it('默认工作区列表，新建只开启表单；字段校验后创建并展示正文，返回可见计数与笔记', async () => {
   const { mutate } = fixture();
   await ready();
   expect(screen.getByRole('button', { name: zh.scopePicker }).textContent).toContain(
-    '本会话 · 设计讨论',
+    '工作区 · 工程',
   );
   expect(screen.getByText('0 篇笔记')).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: zh.newNote }));
@@ -161,7 +162,7 @@ it('默认会话列表，新建只开启表单；字段校验后创建并展示�
   expect(screen.queryByRole('textbox', { name: zh.content })).toBeNull();
   expect(mutate.mock.calls[0]![0].action).toMatchObject({
     op: 'note',
-    scope: 'session',
+    scope: 'workspace',
     path: '/notes/note.md',
     expected: null,
     value: { type: 'fact', sources: ['[讨论记录](dsh://session/source/1..4)'] },
@@ -172,8 +173,34 @@ it('默认会话列表，新建只开启表单；字段校验后创建并展示�
   expect(screen.getByText('保存成功')).toBeDefined();
 });
 
+it('重新打开侧栏恢复上次浏览的范围和笔记，不受全局默认范围影响', async () => {
+  const cache = createMemoryCache();
+  const files = { workspace: [], session: [note()] };
+  const first = fixture({ files }, { cache, identity: 's' });
+  await ready();
+  choose(zh.scopePicker, '本会话 · 设计讨论');
+  fireEvent.click(screen.getByRole('button', { name: /记忆页的权限说明/u }));
+  first.view.unmount();
+  fixture({ files }, { cache, identity: 's' });
+  await screen.findByRole('heading', { name: /记忆页的权限说明/u });
+  expect(screen.getByRole('button', { name: zh.scopePicker }).textContent).toContain(
+    '本会话 · 设计讨论',
+  );
+});
+
+it('默认本会话时，没有会话的页面仍打开工作区', async () => {
+  fixture({ defaultMemoryScope: 'session', sessionId: null });
+  await ready();
+  expect(screen.getByRole('button', { name: zh.scopePicker }).textContent).toContain(
+    '工作区 · 工程',
+  );
+});
+
 it('目录选择、草稿子目录和直接路径互通，自动补全扩展名且阻止跨范围与重名', async () => {
-  const { mutate } = fixture({ files: { workspace: [], session: [note('/notes/dev/build.md')] } });
+  const { mutate } = fixture({
+    defaultMemoryScope: 'session',
+    files: { workspace: [], session: [note('/notes/dev/build.md')] },
+  });
   await newDraft();
   choose(zh.chooseFolder, '笔记 / dev');
   fireEvent.click(screen.getByRole('button', { name: zh.newFolder }));
@@ -220,7 +247,7 @@ it('范围对笔记、规则和设置一致；全局关闭仍可编辑工作区�
 });
 
 it('设置即时保存，失效原因明确且不出现笔记保存按钮', async () => {
-  const { mutate } = fixture();
+  const { mutate } = fixture({ defaultMemoryScope: 'session' });
   await ready();
   tab(zh.preferences);
   choose(zh.enabled, zh.off);
@@ -239,7 +266,7 @@ it('设置即时保存，失效原因明确且不出现笔记保存按钮', asyn
 });
 
 it('内部导航提供继续编辑、放弃和保存并继续；保存到原范围后才切换', async () => {
-  const { mutate } = fixture();
+  const { mutate } = fixture({ defaultMemoryScope: 'session' });
   await newDraft();
   choose(zh.scopePicker, '工作区 · 工程');
   expect(screen.getByRole('dialog', { name: zh.leaveTitle })).toBeDefined();
@@ -276,7 +303,10 @@ it('断线重试复用请求标识，抑制重复点击，成功后刷新失败�
 
 it('版本冲突展示最新内容，明确保留草稿后以新版本保存；重连不丢稿', async () => {
   const file = note();
-  const { mutate, data, reset, load } = fixture({ files: { workspace: [], session: [file] } });
+  const { mutate, data, reset, load } = fixture({
+    defaultMemoryScope: 'session',
+    files: { workspace: [], session: [file] },
+  });
   await ready();
   fireEvent.click(screen.getByRole('button', { name: /记忆页的权限说明/u }));
   fireEvent.click(screen.getByRole('button', { name: zh.edit }));
@@ -302,11 +332,11 @@ it('版本冲突展示最新内容，明确保留草稿后以新版本保存；�
 
 it('外部切换会话后恢复草稿，未开始会话提前禁用创建但开关仍可使用', async () => {
   const cache = createMemoryCache();
-  const first = fixture({}, { cache, identity: 's' });
+  const first = fixture({ defaultMemoryScope: 'session' }, { cache, identity: 's' });
   await newDraft();
   first.view.unmount();
   const second = fixture(
-    { sessionId: 'other', sessionEditable: false },
+    { sessionId: 'other', sessionEditable: false, defaultMemoryScope: 'session' },
     { cache, identity: 'other' },
   );
   await ready();
@@ -327,7 +357,10 @@ it('外部切换会话后恢复草稿，未开始会话提前禁用创建但开�
 it('来源可打开会话或复制，编辑既有笔记不提供路径改名，复制与删除明确区分', async () => {
   const file = note();
   const openSession = vi.fn();
-  const { mutate, data } = fixture({ files: { workspace: [], session: [file] } }, { openSession });
+  const { mutate, data } = fixture(
+    { defaultMemoryScope: 'session', files: { workspace: [], session: [file] } },
+    { openSession },
+  );
   await ready();
   fireEvent.click(screen.getByRole('button', { name: /记忆页的权限说明/u }));
   fireEvent.click(screen.getByRole('button', { name: zh.openSession }));
@@ -356,7 +389,7 @@ it('来源可打开会话或复制，编辑既有笔记不提供路径改名，�
 
 it('工作区入口直达正确设置，清空需要确认且发送加载时的范围版本', async () => {
   const { mutate } = fixture(
-    {},
+    { defaultMemoryScope: 'session' },
     { navigation: { scope: 'workspace', section: 'preferences', revision: 1 } },
   );
   await ready();
@@ -522,7 +555,7 @@ it('只有工作区有整理页；设置不加载整理；回到会话范围选�
   const maintenance = vi.fn(async () => {
     throw new Error('测试读取失败');
   });
-  fixture({}, { maintenance });
+  fixture({ defaultMemoryScope: 'session' }, { maintenance });
   await ready();
   expect(screen.queryByRole('tab', { name: zh.maintTab })).toBeNull();
   choose(zh.scopePicker, '工作区 · 工程');

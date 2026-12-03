@@ -1,11 +1,15 @@
 import { memoryEn, memoryZh } from './memory-locales.ts';
 
 export const en = {
+  defaultScopeTitle: 'Default memory view',
+  defaultScopeHelp:
+    'When you reopen the sidebar in a conversation, it returns to your last view. This setting applies when there is no previous view.',
+  currentWorkspace: 'Current workspace',
   compactTitle: 'Save notes when summarizing a conversation',
   compactHelp:
     'Before DSH summarizes the conversation, the model can save useful findings as stash notes.',
   compactUnsupported: 'This host is not using a supported compaction engine.',
-  compactFailed: 'Could not save the setting. Check the connection and try again.',
+  settingSaveFailed: 'Could not save the setting. Check the connection and try again.',
   ...memoryEn,
   maint: 'Workspace maintenance',
   maintTab: 'Organize',
@@ -154,10 +158,13 @@ export const en = {
 };
 
 export const zh: typeof en = {
+  defaultScopeTitle: '记忆页默认打开范围',
+  defaultScopeHelp: '重新打开侧栏时，优先恢复该会话上次浏览的位置。没有浏览记录时使用此设置。',
+  currentWorkspace: '当前工作区',
   compactTitle: '压缩对话时补记笔记',
   compactHelp: '开启后，模型可以在 DSH 生成摘要前把有用的结论补记到 stash。',
   compactUnsupported: '当前 DSH 没有使用支持补记的压缩器。',
-  compactFailed: '设置未保存，请检查连接后重试。',
+  settingSaveFailed: '设置未保存，请检查连接后重试。',
   ...memoryZh,
   maint: '工作区整理',
   maintTab: '整理',

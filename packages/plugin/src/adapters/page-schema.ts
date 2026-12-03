@@ -75,6 +75,7 @@ export const actionSchema: z.ZodType<PageAction> = z.discriminatedUnion('op', [
 
 export const pageSchema: z.ZodType<MemoryPageData> = z
   .object({
+    defaultMemoryScope: scope,
     sessionEditable: z.boolean(),
     workspaceId: id,
     title: z.string(),

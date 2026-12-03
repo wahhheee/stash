@@ -20,6 +20,7 @@ import { WorkspaceMemory } from '../host/memory.ts';
 import type { MemoryAdapter } from './memory-dsh.ts';
 import type {
   PageTarget,
+  MemoryScope,
   PageAction,
   MemoryPageData,
   PageFile,
@@ -44,7 +45,10 @@ export class MemoryPage {
     { fingerprint: string; result: Promise<PageMutationResult> }
   >();
 
-  constructor(private readonly adapter: MemoryAdapter) {}
+  constructor(
+    private readonly adapter: MemoryAdapter,
+    private readonly defaultMemoryScope: () => MemoryScope,
+  ) {}
 
   private async withTarget<T>(
     target: PageTarget,
@@ -222,6 +226,7 @@ export class MemoryPage {
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([path, content]) => pageFile(path, content));
     return {
+      defaultMemoryScope: this.defaultMemoryScope(),
       workspaceId: id,
       title: this.adapter.ctx.workspaceRegistry.list().find((w) => w.id === id)!.title,
       sessionId,

@@ -1,8 +1,10 @@
 import type { SwitchRecord } from '@wahhheee/stash-core';
 import type { NoteForm, NoteProjection } from '@wahhheee/stash-core';
 
+export type MemoryScope = 'workspace' | 'session';
+
 export interface PageTarget {
-  kind: 'workspace' | 'session';
+  kind: MemoryScope;
   id: string;
 }
 
@@ -14,6 +16,7 @@ export interface PageFile {
 }
 
 export interface MemoryPageData {
+  defaultMemoryScope: MemoryScope;
   sessionEditable: boolean;
   workspaceId: string;
   title: string;

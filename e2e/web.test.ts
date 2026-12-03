@@ -43,6 +43,7 @@ it('真实 Web 加载客户端模块并通过认证 Gateway 读取状态', async
       const change = (action: PageAction) =>
         invoke<MemoryPageData>('stash/changeMemory', { target, action });
       const initial = await invoke<MemoryPageData>('stash/getMemory', { target });
+      expect(initial.defaultMemoryScope).toBe('workspace');
       expect(initial.files.session).toEqual([]);
       const request = {
         id: randomUUID(),
@@ -217,7 +218,18 @@ it('真实 Web 加载客户端模块并通过认证 Gateway 读取状态', async
         namespaces: { ns: string; value: unknown; revision: number }[];
       }>('settings/describe', {});
       const global = settings.namespaces.find((x) => x.ns === 'stash');
-      expect(global?.value).toMatchObject({ compactionNotes: true });
+      expect(global?.value).toMatchObject({
+        compactionNotes: true,
+        defaultMemoryScope: 'workspace',
+      });
+      const scopeSetting = await invoke<{ revision: number }>('settings/mutate', {
+        ns: 'stash',
+        ops: [{ op: 'set', path: ['defaultMemoryScope'], value: 'session' }],
+        expectedRevision: global!.revision,
+      });
+      expect((await invoke<MemoryPageData>('stash/getMemory', { target })).defaultMemoryScope).toBe(
+        'session',
+      );
       const toggle = (value: boolean, expectedRevision: number) =>
         invoke<{ revision: number; value: unknown }>('settings/mutate', {
           ns: 'stash',
@@ -225,7 +237,7 @@ it('真实 Web 加载客户端模块并通过认证 Gateway 读取状态', async
           expectedRevision,
         });
       await compact(second.sessionId, true);
-      const off = await toggle(false, global!.revision);
+      const off = await toggle(false, scopeSetting.revision);
       expect(off.value).toMatchObject({ compactionNotes: false });
       await compact(sessionId, false);
       await compact(second.sessionId, false);
@@ -247,6 +259,7 @@ it('真实 Web 加载客户端模块并通过认证 Gateway 读取状态', async
       );
       expect(settings.namespaces.find((s) => s.ns === 'stash')?.value).toMatchObject({
         compactionNotes: false,
+        defaultMemoryScope: 'session',
       });
     } finally {
       await restarted.close();

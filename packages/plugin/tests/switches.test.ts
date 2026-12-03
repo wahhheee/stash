@@ -132,7 +132,7 @@ async function fixture(enabled = true) {
       { turn: 1, step: 1, message: createSystemMessage('test') },
       { surfaceOp: 'append' },
     );
-  const page = new MemoryPage(adapter);
+  const page = new MemoryPage(adapter, () => 'workspace');
   let call = 0;
   const selection = { provider: 'mock', model: 'mock' };
   const admitted = () =>

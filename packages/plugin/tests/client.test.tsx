@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { StatusPanel } from '../src/client/StatusPanel.tsx';
 import { en, zh } from '../src/client/locales.ts';
-import { GlobalSettings, type CompactionForm } from '../src/client/GlobalSettings.tsx';
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client';
+import { GlobalSettings, type GlobalSettingsValues } from '../src/client/GlobalSettings.tsx';
 import { CopyReference, referenceLink } from '../src/client/CopyReference.tsx';
 
 afterEach(() => {
@@ -12,9 +13,9 @@ afterEach(() => {
 });
 
 it('全局补记开关显示补记用途，保存被拒绝时不伪装成已开启', async () => {
-  const state: CompactionForm = {
+  const state: ConfigFormSnapshot<GlobalSettingsValues> = {
     status: 'ready',
-    value: { compactionNotes: false },
+    value: { compactionNotes: false, defaultMemoryScope: 'workspace' },
     writable: true,
     revision: 1,
     base: {},
@@ -39,9 +40,45 @@ it('全局补记开关显示补记用途，保存被拒绝时不伪装成已开�
   await act(async () => {
     fireEvent.click(toggle);
   });
-  expect(save).toHaveBeenCalledWith(true);
+  expect(save).toHaveBeenCalledWith('compactionNotes', true);
   expect(toggle.getAttribute('aria-checked')).toBe('false');
-  expect(screen.getByRole('alert').textContent).toBe(zh.compactFailed);
+  expect(screen.getByRole('alert').textContent).toBe(zh.settingSaveFailed);
+});
+
+it('默认范围独立即时保存，即使宿主不支持补记也可以切换', async () => {
+  const state: ConfigFormSnapshot<GlobalSettingsValues> = {
+    status: 'ready',
+    value: { compactionNotes: true, defaultMemoryScope: 'workspace' },
+    writable: true,
+    revision: 1,
+    base: {},
+    user: {},
+  };
+  const save = vi.fn(async () => true);
+  const supported = async () => false;
+  const settings = () => (
+    <GlobalSettings
+      useForm={(select) => select(state)}
+      save={save}
+      supported={supported}
+      t={(key) => zh[key]}
+    />
+  );
+  const view = render(settings());
+  await screen.findByText(zh.compactUnsupported);
+  const select = screen.getByRole('button', { name: zh.defaultScopeTitle });
+  expect(select.textContent).toBe(zh.currentWorkspace);
+  fireEvent.click(select);
+  await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: zh.currentSession })));
+  expect(save).toHaveBeenCalledWith('defaultMemoryScope', 'session');
+  state.value = { compactionNotes: true, defaultMemoryScope: 'session' };
+  view.rerender(settings());
+  expect(select.textContent).toBe(zh.currentSession);
+  save.mockResolvedValueOnce(false);
+  fireEvent.click(select);
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.currentWorkspace }));
+  await screen.findByText(zh.settingSaveFailed);
+  expect(select.textContent).toBe(zh.currentSession);
 });
 
 it('引用图标具有明确名称，抑制重复点击并在成功后恢复', async () => {

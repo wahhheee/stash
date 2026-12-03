@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client';
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client';
 import { CopyReference, referenceLink } from './CopyReference.tsx';
 import { StashIcon } from './StashIcon.tsx';
-import { GlobalSettings } from './GlobalSettings.tsx';
+import { GlobalSettings, type GlobalSettingsValues } from './GlobalSettings.tsx';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 
 export const inject = ['remote', 'slots', 'locale', 'sidebarRightTabs'];
@@ -73,7 +73,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.effect(() => scope.locale.register('stash', { en, zh }), 'stash: locale');
     const t = scope.locale.bind('stash');
     scope.inject(['configForms'], (settings) => {
-      const form = settings.configForms.get<{ compactionNotes: boolean }>('stash');
+      const form = settings.configForms.get<GlobalSettingsValues>('stash');
       const supported = async () => {
         const status = await scope.remote.stash.getStatus();
         if (!status.ok) throw status.error;
@@ -93,7 +93,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
             inject: () => ({
               hooks: { form },
               supported,
-              save: (value: boolean) => form.set('compactionNotes', value),
+              save: form.set.bind(form),
             }),
           },
           GlobalSettings,

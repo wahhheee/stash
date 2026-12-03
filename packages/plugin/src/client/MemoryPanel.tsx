@@ -83,13 +83,18 @@ export function MemoryPanel({
   const initialNavigation = useRef(
     navigation && cache.navigation.get(identity) !== navigation.revision ? navigation : undefined,
   );
-  const [view, setView] = useState<MemoryView>(() =>
+  const [data, setData] = useState<MemoryPageData>();
+  const [selectedView, setView] = useState<MemoryView | undefined>(() =>
     initialNavigation.current
       ? { ...initialNavigation.current, path: null }
-      : (cache.views.get(identity) ?? { scope: 'session', section: 'notes', path: null }),
+      : cache.views.get(identity),
   );
+  const view: MemoryView = selectedView ?? {
+    scope: data?.sessionId ? data.defaultMemoryScope : 'workspace',
+    section: 'notes',
+    path: null,
+  };
   const { scope, section, path } = view;
-  const [data, setData] = useState<MemoryPageData>();
   const [draft, setDraft] = useState<MemoryDraft | null>(null);
   const [healthRefresh, setHealthRefresh] = useState(0);
   const [loading, setLoading] = useState(true);

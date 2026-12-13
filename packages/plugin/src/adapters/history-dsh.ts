@@ -1,14 +1,15 @@
 import { eventResident } from './memory-records.ts';
 import type { Context } from '@deepseek-ai/cordis';
-import { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session';
 import { extractSessionEventText } from '@deepseek-ai/dsh-session-query';
-import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection';
+import type { SessionStateRegistration, SessionStateHandle } from '@deepseek-ai/dsh-session-data';
 import type {} from '@deepseek-ai/dsh-workspace';
 import { isCompactCheckpointSource } from '@deepseek-ai/dsh-compaction/checkpoint';
 import { z } from 'zod';
-import { foldHistoryTurn, sessionId, StashError } from '@wahhheee/stash-core';
+import { commitFiles, foldHistoryTurn, sessionId, StashError } from '@wahhheee/stash-core';
 import type {
+  CommitState,
   HistoryEvent,
   HistoryPort,
   HistoryTurn,
@@ -16,8 +17,6 @@ import type {
   WorkspacePort,
 } from '@wahhheee/stash-core';
 import { foldSession, eventCommits } from './session-memory.ts';
-import { commitFiles } from '@wahhheee/stash-core';
-import type { CommitState } from '@wahhheee/stash-core';
 import { digest } from './revision.ts';
 import { redact } from './redaction.ts';
 
@@ -56,7 +55,7 @@ const turnSchema: z.ZodType<HistoryTurn> = z
   })
   .strict();
 
-export const historyProjection: ProjectionDefinition<'stashHistory', readonly HistoryTurn[]> = {
+export const historyProjection: SessionStateRegistration<'stashHistory', readonly HistoryTurn[]> = {
   key: 'stashHistory',
   stateVersion: 1,
   stateSchema: z.array(turnSchema),
@@ -81,51 +80,38 @@ type SessionCut = Pick<Session, 'header' | 'inheritedEventCount'> & {
   memory: () => CommitState;
 };
 
-type HistoryQuery = Pick<Context['sessionQuery'], 'observeSession'> & {
-  inspectSession?<T>(id: SessionId, read: (session: Session) => T): Promise<T>;
-};
-
 /** 使用宿主只读观察租约；不恢复 agent，不修改原始日志。 */
 export class DshHistory implements HistoryPort, WorkspacePort {
   constructor(
     private readonly ctx: Context,
-    private readonly projection: ProjectionHandle<readonly HistoryTurn[]>,
-    private readonly memoryProjection?: ProjectionHandle<CommitState>,
+    private readonly projection: SessionStateHandle<readonly HistoryTurn[]>,
+    private readonly memoryProjection?: SessionStateHandle<CommitState>,
   ) {}
 
   private async inspect<T>(id: string, read: (cut: SessionCut) => T): Promise<T> {
-    const key = SessionId(sessionId(id));
-    const query: HistoryQuery = this.ctx.sessionQuery;
-    const observation = await query.observeSession(key, {
-      projectionMode: query.inspectSession ? 'all' : 'none',
+    const observation = await this.ctx.sessionQuery.observeSession(SessionId(sessionId(id)), {
+      projectionMode: 'none',
     });
     try {
-      if (query.inspectSession) {
-        return await query.inspectSession(key, (session) => {
-          return read({
-            header: session.header,
-            inheritedEventCount: session.inheritedEventCount,
-            get events() {
-              return session.snapshotEvents();
-            },
-            turns: () => this.projection.stateOf(session),
-            memory: () =>
-              this.memoryProjection?.stateOf(session) ?? foldSession(session.snapshotEvents()),
-          });
-        });
-      }
-      // 观察租约提供一致的事件切点，私有投影可直接用同一组折叠函数还原。
-      const { header, inheritedEventCount, events } = observation;
+      const { data, header, inheritedEventCount, cursor } = observation;
+      const end = SessionLogOffset(cursor + 1);
+      const events = await data.readEvents(undefined, end);
+      // 活动会话的状态随日志推进；若读取期间有追加，只折叠租约覆盖的前缀。
       return read({
         header,
         inheritedEventCount,
         events,
         turns: () =>
-          events.reduce(
-            historyProjection.apply,
-            historyProjection.init(header, inheritedEventCount),
-          ),
-        memory: () => foldSession(events),
+          data.seq === end
+            ? this.projection.stateOf(data)
+            : events.reduce(
+                historyProjection.apply,
+                historyProjection.init(header, inheritedEventCount),
+              ),
+        memory: () =>
+          data.seq === end && this.memoryProjection
+            ? this.memoryProjection.stateOf(data)
+            : foldSession(events),
       });
     } finally {
       observation[Symbol.dispose]();

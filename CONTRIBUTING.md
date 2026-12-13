@@ -29,7 +29,7 @@ pnpm exec dsh --profile stash-dev --no-open
 
 ## 升级 DSH
 
-在升级分支的仓库根目录运行 `pnpm host:prepare <精确版本>`。该命令读取 npm 上该版 Typert 的依赖声明，同步宿主、SDK、测试框架和插件清单中的版本约束。然后运行 `pnpm install --no-frozen-lockfile`，一起审阅清单与锁文件。
+在升级分支的仓库根目录运行 `pnpm host:prepare <精确版本>`。该命令从 npm 读取 CLI 和 Typert 的清单，同步 Node.js 要求以及宿主、SDK、测试框架和共享依赖的版本。开发依赖锁定精确版本；插件的 DSH peer 与 `engines.dsh` 共用兼容范围。范围内升级保留声明，跨范围巡检仅声明待测版本。然后运行 `pnpm install --no-frozen-lockfile`，一起审阅清单与锁文件。
 
 `pnpm check` 会经过真实的 Cordis 注册及卸载、SDK 请求、Web Gateway 和离线安装。重点核对宿主的会话观察与投影、原生和嵌套工具结果、压缩摘要钩子、客户端模块加载。预览通道的独立巡检见[兼容工作流](.github/workflows/compatibility.yml)。
 

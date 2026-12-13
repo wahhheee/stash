@@ -14,7 +14,7 @@ for (const mode of ['standard', 'ptc'])
       await writeFile(
         modePatch,
         mode === 'ptc'
-          ? '- id: tool-executor-native\n  disabled: true\n- id: tool-executor-ptc\n  disabled: false\n'
+          ? '- id: tool-registry-native\n  disabled: true\n- id: tool-registry-ptc\n  disabled: false\n'
           : '[]\n',
       );
       const baseline = fixture.sdk(mock.baseURL, fixture.cwd, [modePatch]);

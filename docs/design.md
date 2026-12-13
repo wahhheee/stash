@@ -48,7 +48,7 @@ v1 写入记录的 `trusted` 为可选字段。读取时将缺失值视为可信
 
 「DSH 设置 → stash」提供 profile 全局的「压缩对话时补记笔记」开关，默认开启。自动和手动压缩均在调用原装摘要之前给模型一次补记机会。模型可以用整理工具在工作区和当前会话的临时副本上查看、编辑和核对相关记忆，提交后自动应用。没有要补记的内容时直接进入原版摘要。会话笔记以版本化的宿主插件日志记录持久化，DSH 始终用原始对话生成交接摘要。已经提交的笔记独立于 DSH 是否接受摘要。
 
-全局 enabled 是硬总闸，工作区与会话三态设置取最近明确值。宿主工具启用条件在提示组装前计算，初始关闭时不向模型暴露工具与说明；同一 agent 开启后保留声明，执行时再校验。关闭通知与模式变化使用完整常驻记录，重新开启恢复完整快照。干净模式跳过工作区规则和索引，保留会话层。externalRuleUpdates 可选择下次请求或下次完整恢复时生效。无独立私有“已发送”缓存作为事实来源。
+全局 enabled 是硬总闸，工作区与会话三态设置取最近明确值。宿主在 `agent/pre-step` 之前确定本步工具表，因此创建 agent 和保存开关时就同步 `AgentToolRegistry`。初始关闭时不向模型暴露工具与说明；同一 agent 首次带记忆工具组装请求后保留声明，执行时再校验。关闭通知与模式变化使用完整常驻记录，重新开启恢复完整快照。干净模式跳过工作区规则和索引，保留会话层。externalRuleUpdates 可选择下次请求或下次完整恢复时生效。无独立私有“已发送”缓存作为事实来源。
 
 ## 会话记忆与分支
 
@@ -76,7 +76,7 @@ stashSessionMemory 是 stateVersion: 2 的宿主投影，按原始事件顺序�
 
 memory_view 支持 /sessions、/sessions/<id>/log/turns、log/summaries、log/<seq>、log/<a>..<b> 和 ./log。完整 dsh://session/<id> 引用可带事件或事件范围；dsh-session: 解码为会话引用。工作区内的短 ID 去掉 session- 前缀，从至少八个字符扩展至唯一；歧义报错并返回候选。普通路径通过 WorkspaceId 的 sessionIds 限定范围，完整引用可只读访问其他工作区。发现策略按会话 discoverable 过滤普通路径、清单与搜索；当前会话与完整引用不受过滤。设置变化使历史分页快照失效。
 
-历史读取使用 `observeSession` 租约。宿主提供 `inspectSession` 时直接读取其私有投影，否则用同一套投影函数折叠观察到的事件。冷会话在读取期间保持未挂载。[宿主接口取舍](decisions/0010-session-observation.md) 记录了两个读取分支的由来。stashHistory 是 stateVersion: 1 的宿主投影，记录轮次起止 seq、时间、首个用户文本预览和最后助手文本预览；宿主 projection cache 保存并验证检查点。单个事件引用展开所属完整轮次；范围引用严格保留边界，缺失边界明确失败。brief 省略推理并折叠长事件，full 返回完整事件 JSON；两者均脱敏已识别的凭据。压缩摘要由 isCompactCheckpointSource 识别，输出原始 sourceEventSeqs。
+历史读取通过 `observeSession` 租约固定事件范围。轮次和会话记忆注册在 `sessionData`，活动会话和冷会话共用状态读取句柄。若活动会话在读取期间又追加了事件，则只折叠租约内的前缀，避免混用不同时间点的状态。冷会话在读取期间保持未挂载。stashHistory 是 stateVersion: 1 的宿主投影，记录轮次起止 seq、时间、首个用户文本预览和最后助手文本预览；宿主 projection cache 保存并验证检查点。单个事件引用展开所属完整轮次；范围引用严格保留边界，缺失边界明确失败。brief 省略推理并折叠长事件，full 返回完整事件 JSON；两者均脱敏已识别的凭据。压缩摘要由 isCompactCheckpointSource 识别，输出原始 sourceEventSeqs。
 
 query 仅用于历史路径。匹配基于宿主 extractSessionEventText 生成的语义文本，忽略大小写、连续空白归一化，支持两字中文词。搜索一个会话不需另加时间窗；搜索 /sessions 须有 since/until 或 all: true。时间必须是带时区的 ISO 8601，边界包含在内；本地“昨晚”等日历范围由调用方换算。清单按创建时间或任一事件时间判断是否在窗口内，轮次按时间区间是否相交筛选。当前实现顺序读取候选会话全部日志再筛选，时间窗减少结果范围，不承诺减少磁盘读取量。
 

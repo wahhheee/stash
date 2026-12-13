@@ -212,7 +212,7 @@ it('真实 Web 加载客户端模块并通过认证 Gateway 读取状态', async
             'stash_submit',
           ]);
         else expect(names).not.toContain('stash_submit');
-        expect(JSON.stringify(mock.requests.at(-1)!.body)).toContain('Pending Jobs');
+        expect(JSON.stringify(mock.requests.at(-1)!.body)).toContain('作废的草稿。');
       };
       const settings = await invoke<{
         namespaces: { ns: string; value: unknown; revision: number }[];

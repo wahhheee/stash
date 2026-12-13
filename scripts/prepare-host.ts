@@ -1,23 +1,35 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
-import { valid } from 'semver';
+import { satisfies, valid } from 'semver';
 
-// 发布的 Typert 协议声明了跨包使用的 Zod 和 Cordis 版本。
 const version = process.argv[2];
 if (!version || !valid(version)) throw new Error('用法：pnpm host:prepare <DSH 精确版本>');
-const response = await fetch(
-  `https://registry.npmjs.org/@deepseek-ai%2fdsh-typert-protocol/${version}`,
-);
-if (!response.ok)
-  throw new Error(`无法读取 DSH ${version} 的 Typert 清单（HTTP ${response.status}）`);
+async function manifest(name: string) {
+  const response = await fetch(`https://registry.npmjs.org/@deepseek-ai%2f${name}/${version}`);
+  if (!response.ok)
+    throw new Error(`无法读取 ${name} ${version} 的清单（HTTP ${response.status}）`);
+  return response.json();
+}
+
+const [cliManifest, protocolManifest] = await Promise.all([
+  manifest('dsh'),
+  manifest('dsh-typert-protocol'),
+]);
+const cli = z
+  .object({
+    version: z.literal(version),
+    engines: z.object({ node: z.string().min(1) }),
+    dependencies: z.object({ '@deepseek-ai/schemastery': z.string().min(1) }),
+  })
+  .parse(cliManifest);
 const protocol = z
   .object({
     version: z.literal(version),
     dependencies: z.object({ zod: z.string().min(1) }),
     peerDependencies: z.object({ '@deepseek-ai/cordis': z.string().min(1) }),
   })
-  .parse(await response.json());
+  .parse(protocolManifest);
 
 const versions = z.record(z.string(), z.string());
 const manifestSchema = z.looseObject({
@@ -34,16 +46,21 @@ const manifests = await Promise.all(
       .record(z.string(), z.unknown())
       .parse(JSON.parse(await readFile(path, 'utf8')));
     const parsed = manifestSchema.parse(source);
+    if (parsed.engines?.node) parsed.engines.node = cli.engines.node;
+    // 验证范围内的另一个构建不应收窄发布声明；跨范围巡检只声明待测版本。
+    if (parsed.engines?.dsh && !satisfies(version, parsed.engines.dsh, { includePrerelease: true }))
+      parsed.engines.dsh = version;
     for (const deps of [parsed.dependencies, parsed.devDependencies, parsed.peerDependencies]) {
       if (!deps) continue;
       for (const name of Object.keys(deps)) {
         if (name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'))
-          deps[name] = version;
+          deps[name] =
+            deps === parsed.peerDependencies ? (parsed.engines?.dsh ?? version) : version;
         if (name === '@deepseek-ai/cordis') deps[name] = protocol.peerDependencies[name];
+        if (name === '@deepseek-ai/schemastery') deps[name] = cli.dependencies[name];
         if (name === 'zod') deps[name] = protocol.dependencies.zod;
       }
     }
-    if (parsed.engines?.dsh) parsed.engines.dsh = version;
     return JSON.stringify({ ...source, ...parsed }, null, 2) + '\n';
   }),
 );

@@ -12,6 +12,7 @@ import {
 import TokenMeter from '@deepseek-ai/dsh-token-meter';
 import { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
 import { ToolCallId, createSystemMessage } from '@deepseek-ai/dsh-llm';
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline';
 import { renderPrompt } from '@deepseek-ai/dsh-system-prompt';
 import { afterEach, expect, it } from 'vitest';
 import { DEFAULT_SWITCHES, renderResident } from '@wahhheee/stash-core';
@@ -134,36 +135,27 @@ async function fixture(enabled = true) {
     );
   const page = new MemoryPage(adapter, () => 'workspace');
   let call = 0;
-  const selection = { provider: 'mock', model: 'mock' };
-  const admitted = () =>
-    ctx.tools.resolve({ agent, signal: new AbortController().signal, modelSelection: selection });
   const execute = async (name: string, args: object) => {
-    const toolSet = await admitted();
-    try {
-      const batch = await ctx.tools.execute({
-        agent,
-        toolSet,
-        signal: new AbortController().signal,
-        log: { turn: 1, step: ++call },
-        calls: [
-          {
-            type: 'tool-call',
-            id: ToolCallId('test-' + call),
-            name,
-            arguments: JSON.stringify(args),
-          },
-        ],
-      });
-      return JSON.stringify(batch.results[0]!.result);
-    } finally {
-      toolSet.dispose();
-    }
+    const batch = await ctx.tools.execute({
+      agent,
+      signal: new AbortController().signal,
+      log: { turn: 1, step: ++call },
+      calls: [
+        {
+          type: 'tool-call',
+          id: ToolCallId('test-' + call),
+          name,
+          arguments: JSON.stringify(args),
+        },
+      ],
+    });
+    return JSON.stringify(batch.results[0]!.result);
   };
-  return { root, ctx, harness, agent, target, page, adapter, admitted, execute, start };
+  return { root, ctx, harness, agent, target, page, adapter, execute, start };
 }
 
 it('首请求前多次切换不写日志，工具和说明按最终设置；中途关闭保留声明并拒绝工具', async () => {
-  const { ctx, agent, target, page, admitted, execute } = await fixture();
+  const { ctx, agent, target, page, execute } = await fixture();
   const before = agent.session.snapshotEvents();
   for (const enabled of [false, true, false])
     await page.change(target, {
@@ -172,36 +164,31 @@ it('首请求前多次切换不写日志，工具和说明按最终设置；中�
       value: { ...DEFAULT_SWITCHES, enabled },
     });
   expect(agent.session.snapshotEvents()).toEqual(before);
-  const off = await admitted();
-  expect(ctx.tools.definitions(agent, off)).toHaveLength(0);
-  expect(
-    renderPrompt(await ctx.systemPrompt.assemble({ scope: agent, toolSet: off })),
-  ).not.toContain('Workspace memory');
-  off.dispose();
+  const assemble = () =>
+    ctx.systemPrompt.assemble({ scope: agent, toolStep: ToolStep.capture(ctx.tools, agent) });
+  const off = await assemble();
+  expect(off.tools).toHaveLength(0);
+  expect(renderPrompt(off)).not.toContain('Workspace memory');
   await page.change(target, { op: 'switches', scope: 'session', value: DEFAULT_SWITCHES });
-  const on = await admitted();
-  expect(ctx.tools.definitions(agent, on).map((t) => t.name)).toContain('memory_write');
-  on.dispose();
+  const on = await assemble();
+  expect(on.tools.map((t) => t.name)).toContain('memory_write');
+  expect(renderPrompt(on)).toContain('Workspace memory');
   await page.change(target, {
     op: 'switches',
     scope: 'session',
     value: { ...DEFAULT_SWITCHES, enabled: false },
   });
-  const retained = await admitted();
-  expect(ctx.tools.definitions(agent, retained).map((t) => t.name)).toContain('memory_view');
-  retained.dispose();
+  expect(ctx.tools.get('memory_view', agent)).toBeDefined();
   expect(await execute('memory_view', { path: '/' })).toContain('STASH_DISABLED');
 });
 
 it('全局关闭压过会话开启，界面仍允许用户维护内容', async () => {
-  const { page, target, adapter, agent, admitted, ctx } = await fixture(false);
+  const { page, target, adapter, agent, ctx } = await fixture(false);
   await adapter.switches.set(
     { kind: 'session', id: agent.id },
     { ...DEFAULT_SWITCHES, enabled: true },
   );
-  const tools = await admitted();
-  expect(ctx.tools.definitions(agent, tools)).toHaveLength(0);
-  tools.dispose();
+  expect(ctx.tools.getAll(agent)).toHaveLength(0);
   await expect(
     page.change(target, { op: 'switches', scope: 'session', value: DEFAULT_SWITCHES }),
   ).rejects.toMatchObject({ code: 'STASH_DISABLED' });

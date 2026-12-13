@@ -135,13 +135,13 @@ it('宿主支持 agent 作用域提示与工具，彼此不泄漏', async () => 
     expect(renderPrompt(await ctx.systemPrompt.assemble({ scope: b }))).not.toContain(
       'scoped-contract-text',
     );
-    expect(ctx.tools.definitions(a).map((tool) => tool.name)).toContain('stash_contract');
-    expect(ctx.tools.definitions(b).map((tool) => tool.name)).not.toContain('stash_contract');
+    expect(ctx.tools.getAll(a).map((tool) => tool.name)).toContain('stash_contract');
+    expect(ctx.tools.getAll(b).map((tool) => tool.name)).not.toContain('stash_contract');
     await scoped.dispose();
     expect(renderPrompt(await ctx.systemPrompt.assemble({ scope: a }))).not.toContain(
       'scoped-contract-text',
     );
-    expect(ctx.tools.definitions(a).map((tool) => tool.name)).not.toContain('stash_contract');
+    expect(ctx.tools.getAll(a).map((tool) => tool.name)).not.toContain('stash_contract');
   } finally {
     await ctx.fiber.dispose();
   }

@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis';
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
-import Projections from '@deepseek-ai/dsh-session-projection';
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit';
+import { SessionId } from '@deepseek-ai/dsh-session';
 import { createUserMessage, createAssistantMessage } from '@deepseek-ai/dsh-llm';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -16,12 +16,10 @@ const root = await mkdtemp(join(base, 'run-'));
 
 const boot = async () => {
   const ctx = new Context();
-  await ctx.plugin(Sessions);
-  await ctx.plugin(Projections);
   await mountHistoryHost(ctx, root);
   return {
     ctx,
-    history: new DshHistory(ctx, await ctx.sessionProjections.register(historyProjection)),
+    history: new DshHistory(ctx, await ctx.sessionData.register(historyProjection)),
   };
 };
 
@@ -33,7 +31,8 @@ try {
   const workspace = await ctx.workspaceRegistry.create(root);
   const workspaceId = workspace.id;
   for (let n = 0; n < 28; n++) {
-    const session = ctx.sessions.create(SessionId('session-benchmark-' + n), {
+    const session = await createLiveSession(ctx, {
+      id: SessionId('session-benchmark-' + n),
       meta: { cwd: root, createdAt: Date.UTC(2026, 10, 9) + Math.floor(n / 4) * 86400000 },
     });
     for (let turn = 1; turn <= 100; turn++) {
@@ -68,12 +67,9 @@ try {
       session.append('step/end', { turn, step: 1 });
       session.append('turn/end', { turn, reason: { kind: 'completed' } });
     }
-    const raw = session.snapshotEvents();
+    const raw = await session.readEvents();
     bytes += Buffer.byteLength(JSON.stringify(raw));
-    const handle = await ctx.sessionPersistence.create(session.header);
-    await handle.append(raw);
-    await handle.flush();
-    await handle.close();
+    await ctx.sessions.flush(session);
     await workspace.attachSession(session.id);
     await ctx.sessionProjectionCache.write(session);
   }

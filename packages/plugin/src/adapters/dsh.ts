@@ -37,7 +37,7 @@ export class StashService extends TypertRemoteService {
     'systemPrompt',
     'tokenMeter',
     'sessionQuery',
-    'sessionProjections',
+    'sessionData',
     'workspaceRegistry',
     'storageDomain',
     'sessions',

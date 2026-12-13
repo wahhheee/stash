@@ -137,6 +137,7 @@ export class MemoryPage {
         try {
           await workspace.attachSession(group);
           await this.adapter.switches.set({ kind: 'session', id: group }, local);
+          await this.adapter.syncRegistration(handle.agent, policy.enabled);
           await store.startPlan(id, group, mode);
           handle.agent.followup(
             createUserMessage({
@@ -385,7 +386,7 @@ export class MemoryPage {
             file = pageFile(destination, content);
           } else {
             if (!agent || !local) throw new StashError('STASH_INVALID_DATA', '需要当前会话');
-            if (!agent.session.snapshotEvents().some((event) => event.type === 'system/message'))
+            if (!agent.session.surface.systemNodes.length)
               throw new StashError(
                 'STASH_UNSUPPORTED',
                 '请先发送本会话第一条消息，再编辑会话记忆；工作区编辑与开关可在此前使用',

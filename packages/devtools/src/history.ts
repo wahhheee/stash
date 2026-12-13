@@ -2,7 +2,8 @@ import { foldSession } from '../../plugin/src/adapters/session-memory.ts';
 import { commitFiles } from '@wahhheee/stash-core';
 import { Context } from '@deepseek-ai/cordis';
 import * as Persistence from '@deepseek-ai/dsh-session-persistence-jsonl';
-import { Session, SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { validateSessionLog } from '@deepseek-ai/dsh-session-store';
 import { foldHistoryTurn, sessionId } from '@wahhheee/stash-core';
 import type { HistoryPort, HistoryTurn } from '@wahhheee/stash-core';
 import { historyEvent } from '../../plugin/src/adapters/history-dsh.ts';
@@ -31,10 +32,8 @@ export async function viewHistory(
         const handle = await ctx.sessionPersistence.open(SessionId(sessionId(id)), 'read');
         try {
           const { events: raw } = await handle.read();
-          const session = Session.create(handle.id, raw, handle.header, handle.inheritedEventCount);
-          const events = session
-            .snapshotEvents()
-            .map((e) => historyEvent(id, e, handle.inheritedEventCount));
+          validateSessionLog(handle.header, raw, handle.inheritedEventCount);
+          const events = raw.map((e) => historyEvent(id, e, handle.inheritedEventCount));
           const turns = events.reduce<readonly HistoryTurn[]>(
             (state, e) => foldHistoryTurn(state, e),
             [],

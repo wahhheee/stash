@@ -2,8 +2,8 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Context } from '@deepseek-ai/cordis';
-import Sessions, { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
-import Projections from '@deepseek-ai/dsh-session-projection';
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit';
+import { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
 import { createUserMessage, createAssistantMessage } from '@deepseek-ai/dsh-llm';
 import { CompactionId } from '@deepseek-ai/dsh-compaction';
 import { compactCheckpointSource } from '@deepseek-ai/dsh-compaction/checkpoint';
@@ -17,16 +17,17 @@ it('真实投影持久缓存、分叉和压缩日志冷读，以及离线窗口�
   const root = await mkdtemp(join(tmpdir(), 'stash-history-'));
   const boot = async () => {
     const ctx = new Context();
-    await ctx.plugin(Sessions);
-    await ctx.plugin(Projections);
     await mountHistoryHost(ctx, root);
-    const handle = await ctx.sessionProjections.register(historyProjection);
+    const handle = await ctx.sessionData.register(historyProjection);
     return { ctx, history: new DshHistory(ctx, handle) };
   };
   let { ctx, history } = await boot();
   try {
     const workspace = await ctx.workspaceRegistry.create(root);
-    const session = ctx.sessions.create(SessionId('session-original'), { meta: { cwd: root } });
+    const session = await createLiveSession(ctx, {
+      id: SessionId('session-original'),
+      meta: { cwd: root },
+    });
     session.append('turn/start', { turn: 1 });
     session.append(
       'user/message',
@@ -48,7 +49,8 @@ it('真实投影持久缓存、分叉和压缩日志冷读，以及离线窗口�
     );
     session.append('step/end', { turn: 1, step: 1 });
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
-    const fork = ctx.sessions.create(SessionId('session-fork'), {
+    const fork = await createLiveSession(ctx, {
+      id: SessionId('session-fork'),
       seed: session.snapshotEvents(),
       meta: { cwd: root, isSeeded: true },
       inheritedEventCount: SessionLogOffset(6),
@@ -77,12 +79,7 @@ it('真实投影持久缓存、分叉和压缩日志冷读，以及离线窗口�
     );
     session.append('compaction/end', { compactionId: CompactionId('compact-test'), turn: null });
     for (const s of [session, fork]) {
-      const handle = await ctx.sessionPersistence.create(s.header, {
-        inheritedEventCount: s.inheritedEventCount,
-      });
-      await handle.append(s.snapshotEvents());
-      await handle.flush();
-      await handle.close();
+      await ctx.sessions.flush(s);
       await workspace.attachSession(s.id);
       await ctx.sessionProjectionCache.write(s);
     }

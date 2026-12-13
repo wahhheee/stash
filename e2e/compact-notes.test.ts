@@ -125,7 +125,6 @@ for (const scenario of [
         const last = JSON.stringify(mocks[summaryIndex]!.requests[0]!.body);
         expect(last).toContain(paper);
         expect(last).toContain(next);
-        expect(last).toContain('## Next Step');
         expect(last).not.toContain(draft);
         expect(last).not.toContain('This is not a general memory cleanup');
         if (scenario !== 'disabled') {

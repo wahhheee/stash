@@ -3,7 +3,8 @@ import { commitFiles, expandRules } from '@wahhheee/stash-core';
 import type {} from '@deepseek-ai/dsh-session-persistence';
 import { Context } from '@deepseek-ai/cordis';
 import * as Persistence from '@deepseek-ai/dsh-session-persistence-jsonl';
-import { Session, SessionId } from '@deepseek-ai/dsh-session';
+import { checkSessionLog, SessionId } from '@deepseek-ai/dsh-session';
+import { foldSurface } from '@deepseek-ai/dsh-session-store';
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -80,15 +81,16 @@ export async function reconcile(
           if (change.after) files.set(change.path, change.after.content);
           else files.delete(change.path);
         }
-        const prefix = Session.create(
+        const { events: prefix } = checkSessionLog(
           handle.id,
-          events.slice(0, audit.beforeSeq),
           handle.header,
+          events.slice(0, audit.beforeSeq),
           handle.inheritedEventCount,
+          'snapshot',
         );
         const records: ResidentRecord[] = [];
-        for (const seq of prefix.surface.nodes) {
-          const event = prefix.eventAt(seq);
+        for (const seq of foldSurface(prefix).nodes) {
+          const event = prefix[seq]!;
           const record = eventResident(event);
           if (record) records.push(record);
         }
@@ -102,7 +104,7 @@ export async function reconcile(
         if (audit.policyReadOnly !== undefined) actual.policyReadOnly = audit.policyReadOnly;
         if (audit.sessionMemory) {
           const state = composeResident(
-            commitFiles(foldSession(prefix.snapshotEvents())),
+            commitFiles(foldSession(prefix)),
             offlineMeter,
             audit.config.indexBudgetTokens,
             '.',

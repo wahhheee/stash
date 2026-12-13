@@ -1,6 +1,5 @@
 import type { MaintenanceData } from '../adapters/maintenance-schema.ts';
-import { DiffBlock } from '@deepseek-ai/dsh-client-ui-primitives';
-import { IconInfoOutlineRegular, Tooltip } from './dsh-ui.ts';
+import { DiffBlock, IconInfoOutlineRegular, Tooltip } from './dsh-ui.ts';
 import { Button } from './memory-controls.tsx';
 import type { Translate } from './memory-controls.tsx';
 import styles from './MaintenancePanel.module.css';

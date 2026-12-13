@@ -1,4 +1,7 @@
 import {
+  createLiveSession,
+  createUnpublishedSession,
+  MemorySessionDataService,
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
 } from '@deepseek-ai/dsh-agent-loop-testkit';
@@ -12,8 +15,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Context } from '@deepseek-ai/cordis';
-import Sessions, { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
-import Projections from '@deepseek-ai/dsh-session-projection';
+import { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
 import { expect, it } from 'vitest';
 import { emptyCommits, commitFiles, renderResident } from '@wahhheee/stash-core';
 import {
@@ -43,13 +45,11 @@ it('真实宿主投影分叉独立、冷读与删除缓存后重建，搜索和�
   const root = await mkdtemp(join(tmpdir(), 'stash-session-'));
   const boot = async () => {
     const ctx = new Context();
-    await ctx.plugin(Sessions);
-    await ctx.plugin(Projections);
     await mountHistoryHost(ctx, root);
-    const projection = await ctx.sessionProjections.register(sessionMemoryProjection);
+    const projection = await ctx.sessionData.register(sessionMemoryProjection);
     const history = new DshHistory(
       ctx,
-      await ctx.sessionProjections.register(historyProjection),
+      await ctx.sessionData.register(historyProjection),
       projection,
     );
     return { ctx, projection, history };
@@ -59,7 +59,10 @@ it('真实宿主投影分叉独立、冷读与删除缓存后重建，搜索和�
   let ctx = initial.ctx;
   try {
     const workspace = await ctx.workspaceRegistry.create(root);
-    const source = ctx.sessions.create(SessionId('session-source'), { meta: { cwd: root } });
+    const source = await createLiveSession(ctx, {
+      id: SessionId('session-source'),
+      meta: { cwd: root },
+    });
     const store = new SessionMemoryStore(source, () => projection.stateOf(source));
     const memory = new WorkspaceMemory(store, source.id, source.id, meter, config);
     store.begin('root');
@@ -74,7 +77,8 @@ it('真实宿主投影分叉独立、冷读与删除缓存后重建，搜索和�
       'two',
     );
     source.append('user/message', commitMessage(store.lastCommit()), { surfaceOp: 'append' });
-    const fork = ctx.sessions.create(SessionId('session-fork'), {
+    const fork = await createLiveSession(ctx, {
+      id: SessionId('session-fork'),
       seed: source.snapshotEvents(),
       meta: { cwd: root, isSeeded: true },
       inheritedEventCount: SessionLogOffset(2),
@@ -89,12 +93,7 @@ it('真实宿主投影分叉独立、冷读与删除缓存后重建，搜索和�
     fork.append('user/message', commitMessage(forkStore.lastCommit()), { surfaceOp: 'append' });
     expect(commitFiles(projection.stateOf(source)).get('/RULES.md')).toContain('后续源规则');
     for (const session of [source, fork]) {
-      const handle = await ctx.sessionPersistence.create(session.header, {
-        inheritedEventCount: session.inheritedEventCount,
-      });
-      await handle.append(session.snapshotEvents());
-      await handle.flush();
-      await handle.close();
+      await ctx.sessions.flush(session);
       await workspace.attachSession(session.id);
       await ctx.sessionProjectionCache.write(session);
     }
@@ -124,9 +123,9 @@ it('真实宿主投影分叉独立、冷读与删除缓存后重建，搜索和�
 
 it('未知版本、坏哈希和未结算提交不会覆盖正本，通知重复不重复应用', async () => {
   const ctx = new Context();
-  await ctx.plugin(Sessions);
+  await ctx.plugin(MemorySessionDataService);
   try {
-    const session = ctx.sessions.create(SessionId('session-staged'));
+    const session = await createUnpublishedSession(ctx, { id: SessionId('session-staged') });
     const store = new SessionMemoryStore(session, () => foldSession(session.snapshotEvents()));
     const memory = new WorkspaceMemory(store, session.id, session.id, meter, config);
     store.begin('root');
@@ -202,11 +201,6 @@ for (const subagentWrite of [false, true])
         const beforeSession = session.store.state();
         for (const [index, path] of ['/RULES.md', './RULES.md'].entries()) {
           const batch = await ctx.tools.execute({
-            toolSet: await ctx.tools.resolve({
-              agent: child,
-              signal: new AbortController().signal,
-              modelSelection: { provider: 'mock', model: 'mock' },
-            }),
             agent: child,
             signal: new AbortController().signal,
             log: { turn: 1, step: index + 1 },
@@ -254,9 +248,9 @@ for (const subagentWrite of [false, true])
 
 it('宿主裁剪替换保留结果元数据，原始提交只折叠一次且忽略失败结果', async () => {
   const ctx = new Context();
-  await ctx.plugin(Sessions);
+  await ctx.plugin(MemorySessionDataService);
   try {
-    const session = ctx.sessions.create(SessionId('session-trim'));
+    const session = await createUnpublishedSession(ctx, { id: SessionId('session-trim') });
     const commit = validateCommit({
       v: 1,
       id: randomUUID(),

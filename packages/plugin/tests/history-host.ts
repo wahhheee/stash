@@ -1,5 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { join } from 'node:path';
+import Sessions from '@deepseek-ai/dsh-session-store';
+import SessionData from '@deepseek-ai/dsh-session-data-persisted';
+import Projections from '@deepseek-ai/dsh-session-projection';
 import Query from '@deepseek-ai/dsh-session-query';
 import * as Persistence from '@deepseek-ai/dsh-session-persistence-jsonl';
 import Storage from '@deepseek-ai/dsh-storage';
@@ -20,6 +23,9 @@ class ReadOnlyQuery extends Query {
 }
 
 export async function mountHistoryHost(ctx: Context, root: string) {
+  if (!ctx.get('sessions')) await ctx.plugin(Sessions);
+  if (!ctx.get('sessionData')) await ctx.plugin(SessionData);
+  if (!ctx.get('sessionProjections')) await ctx.plugin(Projections);
   await ctx.plugin(Persistence, { root: join(root, 'sessions') });
   await ctx.plugin(Storage);
   await ctx.plugin(StorageJson, { root: join(root, 'storage') });

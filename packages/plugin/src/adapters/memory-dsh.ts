@@ -3,6 +3,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-system-prompt';
+import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import type {} from '@deepseek-ai/dsh-token-meter';
 import type {} from '@deepseek-ai/dsh-workspace';
 import {
@@ -31,9 +32,7 @@ import type { FileTraceSink } from './trace.ts';
 export class MemoryAdapter {
   readonly store: FileMemoryStore;
   readonly switches: DshSwitchStore;
-  private readonly registrations = new WeakMap<Agent, Promise<void>>();
-  private readonly admitted = new WeakSet<Agent>();
-  private readonly initialEnabled = new WeakMap<Agent, boolean>();
+  private readonly registrations = new WeakMap<Agent, Promise<(enabled: boolean) => void>>();
   readonly history: Promise<DshHistory>;
   readonly sessionProjection;
   private readonly sessionMemories = new WeakMap<
@@ -56,8 +55,8 @@ export class MemoryAdapter {
   ) {
     this.store = new FileMemoryStore(config.memoryRoot);
     this.switches = new DshSwitchStore(ctx, this.store, config.enabled);
-    this.sessionProjection = ctx.sessionProjections.register(sessionMemoryProjection);
-    this.history = ctx.sessionProjections
+    this.sessionProjection = ctx.sessionData.register(sessionMemoryProjection);
+    this.history = ctx.sessionData
       .register(historyProjection)
       .then(async (handle) => new DshHistory(ctx, handle, await this.sessionProjection));
     ctx.effect(async () => {
@@ -138,7 +137,6 @@ export class MemoryAdapter {
   }
 
   async syncRegistration(agent: Agent, enabled: boolean): Promise<void> {
-    this.initialEnabled.set(agent, enabled);
     let pending = this.registrations.get(agent);
     if (!pending) {
       pending = this.register(agent).catch((error: unknown) => {
@@ -147,24 +145,13 @@ export class MemoryAdapter {
       });
       this.registrations.set(agent, pending);
     }
-    await pending;
+    const update = await pending;
+    update(enabled);
   }
 
-  private async register(agent: Agent): Promise<void> {
-    const steps = new WeakMap<object, Promise<boolean>>();
-    const activation = {
-      when: (context: object) => {
-        let pending = steps.get(context);
-        if (!pending) {
-          pending = this.policy(agent).then((policy) => {
-            if (policy.enabled) this.admitted.add(agent);
-            return this.config.enabled && this.admitted.has(agent);
-          });
-          steps.set(context, pending);
-        }
-        return pending;
-      },
-    };
+  private async register(agent: Agent) {
+    const tools = new AgentToolRegistry();
+    let admitted = false;
     const scoped = agent.ctx.plugin({
       apply: (scope) => {
         const planner = isMaintenance(agent.id);
@@ -177,19 +164,24 @@ export class MemoryAdapter {
         scope.systemPrompt.section({
           name: 'stash',
           order: 100,
-          text: ({ toolSet }) =>
-            (toolSet ? toolSet.view(agent).has('memory_view') : this.initialEnabled.get(agent))
-              ? planner
-                ? MAINTENANCE_GUIDE
-                : INSTRUCTIONS
-              : '',
+          text: ({ toolStep }) => {
+            if (!tools.get('memory_view', agent)) return '';
+            // 宿主在 pre-step 前确定工具表。工具一旦进入请求就保留声明，执行时再校验开关。
+            if (toolStep?.agent === agent) admitted = true;
+            return planner ? MAINTENANCE_GUIDE : INSTRUCTIONS;
+          },
         });
-        if (planner) registerStageTools(scope, agent, this, activation);
-        else registerMemoryTools(scope, agent, this, activation);
+        if (planner) registerStageTools(scope, agent, this, tools);
+        else registerMemoryTools(agent, this, tools);
+        scope.tools.include(tools);
       },
     });
     this.ctx.effect(() => () => scoped.dispose(), 'stash: agent memory');
     await scoped;
+    const names = tools.getAll().map((tool) => tool.name);
+    return (enabled: boolean) => {
+      if (!admitted) tools.set(agent, enabled ? names : []);
+    };
   }
 
   async memory(agent: Agent): Promise<WorkspaceMemory> {

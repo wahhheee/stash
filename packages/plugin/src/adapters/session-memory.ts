@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { SessionEvent, Session } from '@deepseek-ai/dsh-session';
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session';
-import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection';
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store';
+import type { SessionStateRegistration } from '@deepseek-ai/dsh-session-data';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import {
   commitFiles,
@@ -139,19 +139,23 @@ export function foldSession(events: readonly SessionEvent[]): SessionState {
   return events.reduce(applyEvent, emptyCommits());
 }
 
-export const sessionMemoryProjection: ProjectionDefinition<'stashSessionMemory', SessionState> = {
-  key: 'stashSessionMemory',
-  stateVersion: 2,
-  stateSchema: z
-    .object({
-      files: z.record(z.string(), z.object({ content: z.string(), revision: z.string() }).strict()),
-      applied: z.record(z.string(), z.string()),
-      aliases: z.record(z.string(), z.string()).optional(),
-    })
-    .strict(),
-  init: emptyCommits,
-  apply: applyEvent,
-};
+export const sessionMemoryProjection: SessionStateRegistration<'stashSessionMemory', SessionState> =
+  {
+    key: 'stashSessionMemory',
+    stateVersion: 2,
+    stateSchema: z
+      .object({
+        files: z.record(
+          z.string(),
+          z.object({ content: z.string(), revision: z.string() }).strict(),
+        ),
+        applied: z.record(z.string(), z.string()),
+        aliases: z.record(z.string(), z.string()).optional(),
+      })
+      .strict(),
+    init: emptyCommits,
+    apply: applyEvent,
+  };
 
 /** 界面写入和嵌套调用共用通知载体；调用方负责将其追加或 deferContext。 */
 export function commitMessage(commit: MemoryCommit, text = sessionEditNotice(commit.path)) {

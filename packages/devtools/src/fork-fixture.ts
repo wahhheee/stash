@@ -1,34 +1,17 @@
 import { Context } from '@deepseek-ai/cordis';
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session';
+import SessionData from '@deepseek-ai/dsh-session-data-persisted';
 import * as Persistence from '@deepseek-ai/dsh-session-persistence-jsonl';
 
-/** SDK 没有分叉端点，测试在宿主停止后调用相同 SessionStore 分叉实现。 */
+/** 测试在 SDK 停止后通过宿主的只读会话数据分叉，复用持久层的前缀共享。 */
 export async function forkFixture(root: string, sourceId: string, childId: string): Promise<void> {
   const ctx = new Context();
   try {
-    await ctx.plugin(Sessions);
+    await ctx.plugin(SessionData);
     await ctx.plugin(Persistence, { root });
-    const source = await ctx.sessionPersistence.open(SessionId(sourceId), 'read');
-    try {
-      const { events } = await source.read();
-      const session = ctx.sessions.create(source.id, {
-        seed: events,
-        meta: source.header,
-        inheritedEventCount: source.inheritedEventCount,
-      });
-      const child = ctx.sessions.fork(session, undefined, SessionId(childId));
-      const handle = await ctx.sessionPersistence.create(child.header, {
-        inheritedEventCount: child.inheritedEventCount,
-      });
-      try {
-        await handle.append(child.snapshotEvents());
-        await handle.flush();
-      } finally {
-        await handle.close();
-      }
-    } finally {
-      await source.close();
-    }
+    const source = await ctx.sessionData.open(SessionId(sourceId), { mode: 'read' });
+    const child = await source.fork(SessionId(childId), { at: SessionSeq(source.seq - 1) });
+    await child.close();
   } finally {
     await ctx.fiber.dispose();
   }

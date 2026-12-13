@@ -1,10 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import type {
-  ToolRegistrationOptions,
-  ToolRunContext,
-  ToolOutputDefinition,
-} from '@deepseek-ai/dsh-tools';
+import type { ToolRegistry, ToolRunContext, ToolOutputDefinition } from '@deepseek-ai/dsh-tools';
 import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm';
 import { z } from 'zod';
 import {
@@ -71,7 +67,7 @@ export function registerStageTools(
   scope: Context,
   agent: Agent,
   adapter: MemoryAdapter,
-  activation: ToolRegistrationOptions,
+  registry: ToolRegistry,
 ) {
   scope.tools.restrict({ allow: [] });
   const tools = [STAGE_VIEW_TOOL, STAGE_WRITE_TOOL, STAGE_TOOL, DIFF_TOOL, SUBMIT_TOOL];
@@ -80,41 +76,33 @@ export function registerStageTools(
   );
   let stage: StageSession | undefined;
   for (const tool of tools)
-    scope.tools.register(
-      {
-        ...tool,
-        output: textOutput,
-        execute: async (args, exec) =>
-          toolBoundary(async () => {
-            exec.signal.throwIfAborted();
-            const policy = await adapter.policy(agent);
-            if (!policy.enabled || !policy.inheritWorkspace)
-              throw new StashError('STASH_DISABLED', '工作区记忆未启用');
-            const memory = await adapter.memory(agent);
-            stage ??= new StageSession(
-              adapter.store,
-              memory.workspaceId,
-              agent.id,
-              adapter.meter,
-              adapter.config.viewBudgetTokens,
-              () => adapter.requireActivePlan(agent.id),
-            );
-            const copy = stage;
-            return runStageTool(copy, tool.name, args, () =>
-              copy.submit((files) => validatePlan(files, adapter.meter, adapter.config)),
-            );
-          }),
-      },
-      activation,
-    );
+    registry.register({
+      ...tool,
+      output: textOutput,
+      execute: async (args, exec) =>
+        toolBoundary(async () => {
+          exec.signal.throwIfAborted();
+          const policy = await adapter.policy(agent);
+          if (!policy.enabled || !policy.inheritWorkspace)
+            throw new StashError('STASH_DISABLED', '工作区记忆未启用');
+          const memory = await adapter.memory(agent);
+          stage ??= new StageSession(
+            adapter.store,
+            memory.workspaceId,
+            agent.id,
+            adapter.meter,
+            adapter.config.viewBudgetTokens,
+            () => adapter.requireActivePlan(agent.id),
+          );
+          const copy = stage;
+          return runStageTool(copy, tool.name, args, () =>
+            copy.submit((files) => validatePlan(files, adapter.meter, adapter.config)),
+          );
+        }),
+    });
 }
 
-export function registerMemoryTools(
-  scope: Context,
-  agent: Agent,
-  adapter: MemoryAdapter,
-  activation: ToolRegistrationOptions,
-) {
+export function registerMemoryTools(agent: Agent, adapter: MemoryAdapter, registry: ToolRegistry) {
   let browser: HistoryBrowser | undefined;
   let previousPrivacy: string | undefined;
   async function view(args: unknown, exec: ToolRunContext) {
@@ -223,35 +211,29 @@ export function registerMemoryTools(
       );
     return { text, stash, ...(commit ? { stashCommit: commit } : {}) };
   }
-  scope.tools.register(
-    {
-      ...VIEW_TOOL,
-      output: textOutput,
-      execute: (args, exec) => toolBoundary(() => view(args, exec)),
-    },
-    activation,
-  );
-  scope.tools.register(
-    {
-      ...WRITE_TOOL,
-      output: {
-        schema: {
-          type: 'object',
-          properties: {
-            text: { type: 'string' },
-            stash: { type: 'object', additionalProperties: true },
-            stashCommit: { type: 'object', additionalProperties: true },
-          },
-          required: ['text', 'stash'],
-          additionalProperties: false,
+  registry.register({
+    ...VIEW_TOOL,
+    output: textOutput,
+    execute: (args, exec) => toolBoundary(() => view(args, exec)),
+  });
+  registry.register({
+    ...WRITE_TOOL,
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          stash: { type: 'object', additionalProperties: true },
+          stashCommit: { type: 'object', additionalProperties: true },
         },
-        render: (_args, value) => [
-          { type: 'text', text: z.object({ text: z.string() }).parse(value).text },
-        ],
-        presentationMeta: (_args, value) => value,
+        required: ['text', 'stash'],
+        additionalProperties: false,
       },
-      execute: (args, exec) => toolBoundary(() => write(args, exec)),
+      render: (_args, value) => [
+        { type: 'text', text: z.object({ text: z.string() }).parse(value).text },
+      ],
+      presentationMeta: (_args, value) => value,
     },
-    activation,
-  );
+    execute: (args, exec) => toolBoundary(() => write(args, exec)),
+  });
 }

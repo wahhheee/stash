@@ -41,7 +41,7 @@ for (const mode of ['standard', 'ptc'])
     const patch = join(fixture.root, 'ptc.patch.yml');
     await writeFile(
       patch,
-      '- id: tool-executor-native\n  disabled: true\n- id: tool-executor-ptc\n  disabled: false\n',
+      '- id: tool-registry-native\n  disabled: true\n- id: tool-registry-ptc\n  disabled: false\n',
     );
     const boot = () =>
       fixture.sdk('http://127.0.0.1:' + address.port, fixture.cwd, mode === 'ptc' ? [patch] : []);
@@ -66,8 +66,7 @@ for (const mode of ['standard', 'ptc'])
                 mode === 'ptc'
                   ? {
                       description: '验证当前会话记忆的读写行为',
-                      code:
-                        program ?? 'return await tools.' + tool + '(' + JSON.stringify(args) + ')',
+                      code: program ?? `inspect(await tools.${tool}(${JSON.stringify(args)}))`,
                     }
                   : args,
               ),
@@ -204,9 +203,7 @@ for (const mode of ['standard', 'ptc'])
           'await tools.memory_write(' +
           JSON.stringify({ path, op: 'append', content: '\n同一根调用的追加' }) +
           ');' +
-          'return await tools.memory_view(' +
-          JSON.stringify({ path }) +
-          ');';
+          `inspect(await tools.memory_view(${JSON.stringify({ path })}));`;
         expect(
           JSON.stringify((await invoke(childId, 'memory_write', {}, program)).at(-1)),
         ).toContain('同一根调用的追加');

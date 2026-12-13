@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client';
 import type {} from '@deepseek-ai/dsh-client-locale/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client';
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client';
+import type {} from '@deepseek-ai/dsh-agent-preset-registry/types';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import remote from '../adapters/remote.ts';
@@ -193,10 +194,21 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
       'stash: memory drafts',
     );
-    const subscribeReset = (listener: () => void) => {
+    const subscribeReset = (id: string, listener: () => void) => {
+      // 空白会话切换预设时 ID 不变，只在当前会话的预设变化时重读开关。
+      const preset = () =>
+        catalog.getSnapshot().byId[id as SessionId]?.projectionValues?.agentPreset;
+      let previous = preset();
+      const unsubscribe = catalog.subscribe(() => {
+        const next = preset();
+        if (previous === next) return;
+        previous = next;
+        listener();
+      });
       listeners.add(listener);
       const dispose = scope.on('connection/reset', listener);
       return () => {
+        unsubscribe();
         listeners.delete(listener);
         dispose();
       };
@@ -250,7 +262,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
           for (const listener of listeners) listener();
         return result.value;
       },
-      subscribeReset,
+      subscribeReset: (listener: () => void) => subscribeReset(id, listener),
     });
     scope.slots.inject('conversation.input.left', () =>
       scope.slots.register(

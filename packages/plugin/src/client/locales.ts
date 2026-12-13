@@ -107,6 +107,9 @@ export const en = {
   discoverable: 'Other sessions may discover this session',
   inheritWorkspace: 'Load workspace memory',
   source: 'From',
+  chatOff: 'Memory is automatically disabled in Chat mode.',
+  chatHelp:
+    'You can still edit memory here and copy references. Other sessions need a full reference to read this chat.',
   globalOff: 'Enable the global switch in plugin settings to change these switches.',
   humanEdit: 'Write permission applies to the model. You can still maintain memory here.',
   scope: 'Scope',
@@ -252,6 +255,8 @@ export const zh: typeof en = {
   discoverable: '其他会话可检索本会话',
   inheritWorkspace: '继承工作区记忆',
   source: '来自',
+  chatOff: '聊天模式下自动停用记忆',
+  chatHelp: '仍可在这里手动编辑记忆和复制引用。其他会话需通过完整引用读取本次聊天。',
   globalOff: '请先在插件设置中打开全局记忆开关。',
   humanEdit: '写入权限约束模型；你仍可在这里维护记忆。',
   scope: '编辑范围',

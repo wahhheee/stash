@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { resolveSwitches } from '@wahhheee/stash-core';
 import {
@@ -175,7 +175,8 @@ export function MemoryPanel({
       }),
     [subscribeReset, refresh],
   );
-  useEffect(() => {
+  // 首屏展示前恢复视图，避免延迟的初始化覆盖用户第一次点击。
+  useLayoutEffect(() => {
     if (!data || initialized.current || compact) return;
     initialized.current = true;
     const next = { ...current.current.view };
@@ -255,7 +256,10 @@ export function MemoryPanel({
             const updated = { ...old, [action.scope]: action.value };
             return {
               ...updated,
-              effective: resolveSwitches(updated.globalEnabled, updated.workspace, updated.session),
+              effective:
+                old.effective.source === 'chat'
+                  ? old.effective
+                  : resolveSwitches(updated.globalEnabled, updated.workspace, updated.session),
             };
           }
           const files = result.cleared
@@ -549,6 +553,7 @@ export function MemoryPanel({
                 sessionLabel={sessionLabel}
                 refreshKey={healthRefresh}
                 enabled={data.effective.enabled && data.effective.inheritWorkspace}
+                disabledReason={data.effective.source === 'chat' ? 'chatOff' : 'maintDisabled'}
                 openSession={openSession}
                 t={t}
               />

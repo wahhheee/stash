@@ -91,6 +91,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",
     "@deepseek-ai/dsh-agent": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.1",
     "@deepseek-ai/dsh-api-gateway": "0.3.0-rc.1",
     "@deepseek-ai/dsh-api-remote-access": "0.3.0-rc.1",
     "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.1",

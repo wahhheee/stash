@@ -6,6 +6,7 @@ import {
   parseNote,
   historyTarget,
   resolveSessionId,
+  shortBase,
   timeWindow,
   literalText,
   deduplicateHistory,
@@ -120,23 +121,29 @@ export class HistoryBrowser {
       throw new StashError('STASH_INVALID_DATA', '查询不能为空', { kind: 'query-empty' });
     if (query && target.view === 'sessions' && !input.since && !input.until && !input.all)
       throw new StashError('STASH_SCOPE_REQUIRED', '请先收窄搜索范围');
-    const ids = target.explicit
-      ? [target.id!]
-      : [...new Set([...(await this.port.ids(this.workspaceId)), this.current])].filter((id) =>
-          this.visibility.discoverable(id, this.current),
-        );
-    const selected = target.id
-      ? [target.explicit ? target.id : resolveSessionId(target.id, ids)]
-      : ids;
-    const sessions: HistorySession[] = [];
+    const visible = new Map<string, HistorySession>();
     try {
-      for (const id of selected) sessions.push(await this.port.session(id));
+      const candidates =
+        target.explicit || target.id === this.current
+          ? [target.id!]
+          : new Set([...(await this.port.ids(this.workspaceId)), this.current]);
+      for (const id of candidates) {
+        if (!target.explicit && !this.visibility.discoverable(id, this.current)) continue;
+        if (target.id && target.id !== id && !shortBase(id).startsWith(target.id)) continue;
+        const session = await this.port.session(id);
+        if (target.explicit || id === this.current || session.discoverable !== false)
+          visible.set(id, session);
+      }
     } catch {
       throw new StashError(
         query ? 'STASH_SEARCH_FAILED' : 'STASH_HISTORY_UNREADABLE',
         '无法完整读取历史范围',
       );
     }
+    // 先排除不可发现的会话，再解析短 ID，避免歧义提示泄露隐藏项。
+    const ids = [...visible.keys()];
+    const selected = target.id ? [resolveSessionId(target.id, ids)] : ids;
+    const sessions = selected.map((id) => visible.get(id)!);
     if (memoryTarget) {
       const files = sessions[0]!.memory ?? {};
       const path = memoryTarget.path;

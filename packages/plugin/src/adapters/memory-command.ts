@@ -1,6 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { decideResident, foldResident, renderResident } from '@wahhheee/stash-core';
 import { inspectMaintenance, validatePlan } from '../host/maintenance.ts';
+import { isChatAgent } from './preset.ts';
 import { runId } from './maintenance-schema.ts';
 import { compactionRange, visibleRecords } from './resident-dsh.ts';
 import type { MemoryAdapter } from './memory-dsh.ts';
@@ -42,6 +43,8 @@ export async function memoryCommand(
     };
   }
   if (!['context', 'render', 'explain', 'status'].includes(args[0]!)) return null;
+  if (isChatAgent(agent) && args.length === 1)
+    return { kind: 'success', text: '聊天模式下自动停用 stash，仍可在侧栏手动管理记忆。' };
   if (args[0] === 'status') {
     if (args.length !== 1) return null;
     const memory = await adapter.memory(agent);

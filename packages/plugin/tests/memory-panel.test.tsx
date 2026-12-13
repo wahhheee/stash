@@ -222,6 +222,26 @@ it('目录选择、草稿子目录和直接路径互通，自动补全扩展名�
   expect(mutate.mock.calls[0]![0].action).toMatchObject({ path: '/notes/dev/ui/flow.md' });
 });
 
+it('聊天模式说明自动停用原因，保留手动编辑入口', async () => {
+  fixture({
+    defaultMemoryScope: 'session',
+    effective: {
+      enabled: false,
+      writable: false,
+      discoverable: false,
+      inheritWorkspace: false,
+      source: 'chat',
+    },
+  });
+  await ready();
+  tab(zh.preferences);
+  expect(screen.getByText(zh.chatOff)).toBeDefined();
+  expect(screen.queryByRole('button', { name: zh.enabled })).toBeNull();
+  tab(zh.notes);
+  fireEvent.click(screen.getByRole('button', { name: zh.newNote }));
+  expect(screen.getByLabelText(zh.noteDescription)).toBeDefined();
+});
+
 it('范围对笔记、规则和设置一致；全局关闭仍可编辑工作区规则', async () => {
   const { mutate } = fixture({ globalEnabled: false, effective: resolveSwitches(false) });
   await ready();

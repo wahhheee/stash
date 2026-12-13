@@ -237,6 +237,52 @@ it('真实 Web 加载客户端模块并通过认证 Gateway 读取状态', async
           expectedRevision,
         });
       await compact(second.sessionId, true);
+
+      // 空白会话切换预设后，首轮、压缩和人工编辑都不能把记忆送进聊天上下文。
+      const draft = await invoke<{ sessionId: string }>('session/create', {
+        request: { cwd: fixture.cwd, agentPreset: 'standard' },
+      });
+      const chat = await invoke<{ sessionId: string }>('session/create', {
+        request: { cwd: fixture.cwd, sessionId: draft.sessionId, agentPreset: 'chat' },
+      });
+      expect(chat.sessionId).toBe(draft.sessionId);
+      const chatTarget = { kind: 'session', id: chat.sessionId };
+      const start = mock.requests.length;
+      await compact(chat.sessionId, false);
+      const saved = await invoke<MemoryPageData>('stash/changeMemory', {
+        target: chatTarget,
+        action: {
+          op: 'save',
+          scope: 'session',
+          path: '/RULES.md',
+          content: 'CHAT_SENTINEL',
+          expected: null,
+        },
+      });
+      expect(saved.effective).toMatchObject({
+        source: 'chat',
+        enabled: false,
+        discoverable: false,
+      });
+      expect(saved.files.session[0]?.content).toBe('CHAT_SENTINEL');
+      expect(
+        await invoke('stash/mutateMemory', {
+          target: chatTarget,
+          request: {
+            id: randomUUID(),
+            action: {
+              op: 'switches',
+              scope: 'session',
+              value: { ...DEFAULT_SWITCHES, enabled: true },
+            },
+          },
+        }),
+      ).toMatchObject({ ok: false, code: 'STASH_DISABLED' });
+      await prompt(chat.sessionId);
+      expect(JSON.stringify(mock.requests.slice(start).map((r) => r.body))).not.toMatch(
+        /memory_view|memory_write|<memory-context|WORKSPACE_SENTINEL|CHAT_SENTINEL|Session memory edited/u,
+      );
+
       const off = await toggle(false, scopeSetting.revision);
       expect(off.value).toMatchObject({ compactionNotes: false });
       await compact(sessionId, false);

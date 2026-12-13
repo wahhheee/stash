@@ -114,7 +114,10 @@ export function registerMemoryTools(agent: Agent, adapter: MemoryAdapter, regist
     const target = sessionMemoryTarget(input.path, agent.id);
     if ((target && !target.writable) || (!target && historyTarget(input.path, agent.id))) {
       const domain = await adapter.switches.ready;
-      const privacy = JSON.stringify([...domain.table('sessions').entries()]);
+      const privacy = JSON.stringify([
+        adapter.presetRevision,
+        ...domain.table('sessions').entries(),
+      ]);
 
       if (previousPrivacy !== privacy) {
         browser?.clearPages();

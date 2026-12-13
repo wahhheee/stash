@@ -90,7 +90,7 @@ export const pageSchema: z.ZodType<MemoryPageData> = z
         writable: z.boolean(),
         discoverable: z.boolean(),
         inheritWorkspace: z.boolean(),
-        source: z.enum(['global', 'workspace', 'session']),
+        source: z.enum(['global', 'workspace', 'session', 'chat']),
       })
       .strict(),
     files: z.object({ workspace: z.array(file), session: z.array(file) }).strict(),

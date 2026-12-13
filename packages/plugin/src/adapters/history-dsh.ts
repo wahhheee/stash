@@ -1,3 +1,4 @@
+import { isChatAgent, recordedChat } from './preset.ts';
 import { eventResident } from './memory-records.ts';
 import type { Context } from '@deepseek-ai/cordis';
 import { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session';
@@ -146,8 +147,14 @@ export class DshHistory implements HistoryPort, WorkspacePort {
     return { source: candidates.length === 1 ? candidates[0]! : null, candidates };
   }
 
+  private chat(session: SessionCut) {
+    const agent = this.ctx.get('agents')?.get(session.header.id);
+    return agent ? isChatAgent(agent) : recordedChat(session.header, session.events);
+  }
+
   async memorySnapshot(id: string) {
     return this.inspect(id, (session) => ({
+      chat: this.chat(session),
       title: (() => {
         const event = session.events.findLast((event) => event.type === 'session/title');
         return event?.type === 'session/title' ? redact(event.data.title) : '';
@@ -186,6 +193,7 @@ export class DshHistory implements HistoryPort, WorkspacePort {
       const turns = session.turns().map((t) => ({ ...t }));
       return {
         id,
+        discoverable: !this.chat(session),
         ...(lineage ? { lineage } : {}),
         title: redact(title?.type === 'session/title' ? title.data.title : id),
         created: new Date(session.header.createdAt).toISOString(),

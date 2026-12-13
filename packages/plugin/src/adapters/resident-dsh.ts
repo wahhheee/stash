@@ -2,6 +2,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { isCompactCheckpointSource } from '@deepseek-ai/dsh-compaction/checkpoint';
 import { decideResident, foldResident, type ResidentRecord } from '@wahhheee/stash-core';
+import { isChatAgent } from './preset.ts';
 import { isMaintenance } from './maintenance-schema.ts';
 import { digest } from './revision.ts';
 import { eventResident, residentSchema } from './memory-records.ts';
@@ -48,7 +49,12 @@ export function watchResident(adapter: MemoryAdapter) {
   const decisions = new WeakMap<Agent, string[]>();
   ctx.on('agent/pre-step', async ({ agent, step, signal }, next) => {
     const decision = await next();
-    if (decision.kind === 'reject' || (step === 1 && !decision.messages.length)) return decision;
+    if (
+      decision.kind === 'reject' ||
+      (step === 1 && !decision.messages.length) ||
+      isChatAgent(agent)
+    )
+      return decision;
     const policy = await adapter.policy(agent);
     await adapter.syncRegistration(agent, policy.enabled);
     // 整理工具自带副本上下文，不将正式记忆的规则或写权限提示混入编辑过程。

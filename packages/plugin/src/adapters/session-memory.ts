@@ -23,6 +23,7 @@ type SessionState = CommitState & { aliases?: Record<string, string> | undefined
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface PluginRecordMap {
+    'plugin:stash/edit': MemoryCommit;
     'plugin:stash/compaction': { v: 1; commits: MemoryCommit[]; redirects: [string, string][] };
   }
 }
@@ -99,8 +100,10 @@ export function validateCommit(value: unknown): MemoryCommit {
   return commit;
 }
 
-/** 只接受成功结果和本插件的来源化通知，不读取模型可伪造的正文。 */
+/** 只接受成功结果、本插件的来源化通知和编辑记录，不读取模型可伪造的正文。 */
 export function eventCommit(event: SessionEvent): MemoryCommit | null {
+  const record = pluginRecordOf(event);
+  if (record?.type === 'plugin:stash/edit') return validateCommit(record.data);
   if (event.type === 'user/message' && event.data.source.kind === 'stash-commit')
     return validateCommit(event.data.source.commit);
   if (
@@ -142,7 +145,7 @@ export function foldSession(events: readonly SessionEvent[]): SessionState {
 export const sessionMemoryProjection: SessionStateRegistration<'stashSessionMemory', SessionState> =
   {
     key: 'stashSessionMemory',
-    stateVersion: 2,
+    stateVersion: 3,
     stateSchema: z
       .object({
         files: z.record(
@@ -199,8 +202,12 @@ export class SessionMemoryStore implements MemoryBackend {
     return this.pending.at(-1)!;
   }
 
-  pendingCommits(): readonly MemoryCommit[] {
-    return [...this.pending];
+  /** 聊天模式的人工编辑只进入原始日志，不向模型发送编辑通知。 */
+  appendEdits(silent: boolean) {
+    for (const commit of this.pending) {
+      if (silent) appendPluginRecord(this.session, 'plugin:stash/edit', validateCommit(commit));
+      else this.session.append('user/message', commitMessage(commit), { surfaceOp: 'append' });
+    }
   }
 
   state(): CommitState {

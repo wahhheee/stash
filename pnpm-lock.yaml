@@ -306,6 +306,9 @@ importers:
       '@deepseek-ai/dsh-agent':
         specifier: 0.3.0-rc.1
         version: 0.3.0-rc.1(f1dfca1a3aed838f6d00156562e746ea)
+      '@deepseek-ai/dsh-agent-preset-registry':
+        specifier: 0.3.0-rc.1
+        version: 0.3.0-rc.1(e08d7d4f7bffe221925dcb55876b5ed7)
       '@deepseek-ai/dsh-api-gateway':
         specifier: 0.3.0-rc.1
         version: 0.3.0-rc.1(@deepseek-ai/cordis@4.2.0)(@deepseek-ai/dsh-error@0.3.0-rc.1(@deepseek-ai/cordis@4.2.0))

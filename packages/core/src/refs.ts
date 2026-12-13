@@ -64,7 +64,7 @@ export function historyTarget(path: string, current: string): HistoryTarget | nu
   return { id, explicit, view: 'events', window: { from, to } };
 }
 
-function shortBase(id: string): string {
+export function shortBase(id: string): string {
   return id.replace(/^session-/u, '');
 }
 

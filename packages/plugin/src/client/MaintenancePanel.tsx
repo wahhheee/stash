@@ -33,6 +33,7 @@ export function MaintenancePanel({
   t,
   openSession,
   enabled,
+  disabledReason = 'maintDisabled',
   sessionLabel,
   archives = noArchives,
   activity = noActivity,
@@ -45,6 +46,7 @@ export function MaintenancePanel({
   t: Translate;
   openSession?: ((id: string) => void | Promise<void>) | undefined;
   enabled: boolean;
+  disabledReason?: 'chatOff' | 'maintDisabled';
   sessionLabel?: ((id: string) => { title?: string; updatedAt: number } | undefined) | undefined;
   refreshKey?: number;
 }) {
@@ -60,7 +62,7 @@ export function MaintenancePanel({
   const [mode, setMode] = useState<MaintenanceMode>('review');
   const modeGroup = useId();
   const [attempt, setAttempt] = useState<MaintenanceMode | null>(null);
-  const blockReason = busy ? 'loadingMemory' : !enabled ? 'maintDisabled' : null;
+  const blockReason = busy ? 'loadingMemory' : !enabled ? disabledReason : null;
   const reason = attempt && blockReason;
   useEffect(() => setAttempt(null), [blockReason]);
   const token = useRef(0),
@@ -246,7 +248,7 @@ export function MaintenancePanel({
         >
           {t(mode === 'auto' ? 'maintStartAuto' : 'maintStart')}
         </Button>
-        {!enabled && !reason && <small>{t('maintDisabled')}</small>}
+        {!enabled && !reason && <small>{t(disabledReason)}</small>}
         <div className={styles.modeNotice} role="status" aria-atomic="true">
           {reason && (
             <div id={modeGroup + '-reason'}>

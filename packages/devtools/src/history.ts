@@ -6,6 +6,7 @@ import { SessionId } from '@deepseek-ai/dsh-session';
 import { validateSessionLog } from '@deepseek-ai/dsh-session-store';
 import { foldHistoryTurn, sessionId } from '@wahhheee/stash-core';
 import type { HistoryPort, HistoryTurn } from '@wahhheee/stash-core';
+import { recordedChat } from '../../plugin/src/adapters/preset.ts';
 import { historyEvent } from '../../plugin/src/adapters/history-dsh.ts';
 import { HistoryBrowser } from '../../plugin/src/host/history.ts';
 import type { HistoryInput } from '../../plugin/src/host/history.ts';
@@ -41,6 +42,7 @@ export async function viewHistory(
           const title = raw.findLast((e) => e.type === 'session/title');
           return {
             id,
+            discoverable: !recordedChat(handle.header, raw),
             title: redact(title?.type === 'session/title' ? title.data.title : id),
             created: new Date(handle.header.createdAt).toISOString(),
             events,

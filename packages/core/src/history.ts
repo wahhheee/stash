@@ -28,6 +28,7 @@ export interface HistoryTurn {
 }
 
 export interface HistorySession {
+  discoverable?: boolean;
   memory?: Record<string, string>;
   lineage?: { source: string | null; candidates: string[] };
   id: string;

@@ -48,32 +48,38 @@ export function MemorySettings({
   t: Translate;
 }) {
   const value = data[scope];
+  const chat = scope === 'session' && data.effective.source === 'chat';
   return (
     <div className={styles.settings}>
       <section aria-label={t('switchSettings')} className={styles.switchGroup}>
         <header>
           <h2>{t('switchSettings')}</h2>
-          <p className={styles.hint}>{t('changesImmediate')}</p>
+          <p className={styles.hint}>{t(chat ? 'chatHelp' : 'changesImmediate')}</p>
         </header>
-        {!data.globalEnabled && <p className={styles.notice}>{t('globalOff')}</p>}
-        {(['enabled', 'writable'] as const).map((key) => (
-          <div key={key} className={styles.settingRow}>
-            <div>
-              <strong>{t(key)}</strong>
-              <p className={styles.hint}>{t(key === 'enabled' ? 'enabledHelp' : 'writableHelp')}</p>
+        {chat && <p className={styles.notice}>{t('chatOff')}</p>}
+        {!chat && !data.globalEnabled && <p className={styles.notice}>{t('globalOff')}</p>}
+        {!chat &&
+          (['enabled', 'writable'] as const).map((key) => (
+            <div key={key} className={styles.settingRow}>
+              <div>
+                <strong>{t(key)}</strong>
+                <p className={styles.hint}>
+                  {t(key === 'enabled' ? 'enabledHelp' : 'writableHelp')}
+                </p>
+              </div>
+              <Choice
+                label={t(key)}
+                disabled={pending || !data.globalEnabled}
+                options={options(data, scope, key, t)}
+                value={value[key] === null ? 'inherit' : String(value[key])}
+                onChange={(id) =>
+                  update({ ...value, [key]: id === 'inherit' ? null : id === 'true' })
+                }
+              />
             </div>
-            <Choice
-              label={t(key)}
-              disabled={pending || !data.globalEnabled}
-              options={options(data, scope, key, t)}
-              value={value[key] === null ? 'inherit' : String(value[key])}
-              onChange={(id) =>
-                update({ ...value, [key]: id === 'inherit' ? null : id === 'true' })
-              }
-            />
-          </div>
-        ))}
-        {scope === 'session' &&
+          ))}
+        {!chat &&
+          scope === 'session' &&
           (['discoverable', 'inheritWorkspace'] as const).map((key) => (
             <div key={key} className={styles.settingRow}>
               <div>
@@ -136,24 +142,28 @@ export function QuickMemory({
       id: 'scope',
       text: t('currentSession') + ' · ' + (data.sessionTitle || t('unnamedSession')),
     });
-    for (const key of ['enabled', 'writable'] as const) {
-      const choice = data.session[key] === null ? 'inherit' : String(data.session[key]);
-      selected.push(key + ':' + choice);
-      items.push({
-        id: key,
-        label: t(key) + ' · ' + t(data.effective[key] ? 'on' : 'off'),
-        disabled: pending || !data.globalEnabled,
-        submenu: options(data, 'session', key, t).map((item) => ({
-          ...item,
-          id: key + ':' + item.id,
-        })),
-      });
+    if (data.effective.source === 'chat') {
+      items.push({ type: 'label', id: 'chatOff', text: t('chatOff') });
+    } else {
+      for (const key of ['enabled', 'writable'] as const) {
+        const choice = data.session[key] === null ? 'inherit' : String(data.session[key]);
+        selected.push(key + ':' + choice);
+        items.push({
+          id: key,
+          label: t(key) + ' · ' + t(data.effective[key] ? 'on' : 'off'),
+          disabled: pending || !data.globalEnabled,
+          submenu: options(data, 'session', key, t).map((item) => ({
+            ...item,
+            id: key + ':' + item.id,
+          })),
+        });
+      }
+      for (const key of ['discoverable', 'inheritWorkspace'] as const) {
+        if (data.session[key]) selected.push(key);
+        items.push({ id: key, label: t(key), disabled: pending || !data.globalEnabled });
+      }
+      if (!data.globalEnabled) items.push({ type: 'label', id: 'globalOff', text: t('globalOff') });
     }
-    for (const key of ['discoverable', 'inheritWorkspace'] as const) {
-      if (data.session[key]) selected.push(key);
-      items.push({ id: key, label: t(key), disabled: pending || !data.globalEnabled });
-    }
-    if (!data.globalEnabled) items.push({ type: 'label', id: 'globalOff', text: t('globalOff') });
   } else items.push({ type: 'label', id: 'loading', text: message || t('loadingMemory') });
   if (message && data) items.push({ type: 'label', id: 'message', text: message });
   if (retry) items.push({ id: 'retry', label: t('retry'), disabled: pending });

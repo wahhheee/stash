@@ -14,7 +14,8 @@ import {
   projectNote,
   mergeNoteForm,
 } from '@wahhheee/stash-core';
-import { commitMessage } from './session-memory.ts';
+import { isChatAgent } from './preset.ts';
+import { CHAT_DISABLED } from './switches.ts';
 import { digest, snapshotRevision } from './revision.ts';
 import { WorkspaceMemory } from '../host/memory.ts';
 import type { MemoryAdapter } from './memory-dsh.ts';
@@ -236,7 +237,9 @@ export class MemoryPage {
       globalEnabled: this.adapter.config.enabled,
       workspace,
       session,
-      effective: resolveSwitches(this.adapter.config.enabled, workspace, session),
+      effective: snapshot?.chat
+        ? CHAT_DISABLED
+        : resolveSwitches(this.adapter.config.enabled, workspace, session),
       files: { workspace: rows(files), session: rows(local) },
       revisions: { workspace: snapshotRevision(files), session: snapshotRevision(local) },
     };
@@ -324,6 +327,8 @@ export class MemoryPage {
       const current = await this.read(target);
       if (!this.adapter.config.enabled)
         throw new StashError('STASH_DISABLED', '全局记忆已关闭，请在插件设置中开启');
+      if (action.scope === 'session' && current.effective.source === 'chat')
+        throw new StashError('STASH_DISABLED', '聊天模式下自动停用 stash');
       if (action.scope === 'session' && !current.sessionId)
         throw new StashError('STASH_INVALID_DATA', '需要当前会话');
       await this.adapter.switches.set(
@@ -334,7 +339,7 @@ export class MemoryPage {
         action.value,
       );
       for (const agent of this.adapter.ctx.agents.list())
-        await this.adapter.syncRegistration(agent, (await this.adapter.policy(agent)).enabled);
+        await this.adapter.syncRegistration(agent);
       return { ok: true, scope: action.scope, file: null, cleared: false };
     }
     if ((action.op === 'save' || action.op === 'clear') && action.scope === 'workspace') {
@@ -406,11 +411,6 @@ export class MemoryPage {
                   () => ({ content: null, value: undefined }),
                 );
               }
-              const commits = local.store.pendingCommits();
-              for (const commit of commits)
-                agent.session.append('user/message', commitMessage(commit), {
-                  surfaceOp: 'append',
-                });
             } else {
               const editor = new WorkspaceMemory(
                 local.store,
@@ -421,10 +421,8 @@ export class MemoryPage {
                 '.',
               );
               await editor.editFromPage(action.path, action.content, action.expected);
-              agent.session.append('user/message', commitMessage(local.store.lastCommit()), {
-                surfaceOp: 'append',
-              });
             }
+            local.store.appendEdits(isChatAgent(agent));
             await this.adapter.ctx.sessions.flush(agent.session);
           }
         } finally {

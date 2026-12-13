@@ -78,7 +78,21 @@ it('真实投影持久缓存、分叉和压缩日志冷读，以及离线窗口�
       },
     );
     session.append('compaction/end', { compactionId: CompactionId('compact-test'), turn: null });
-    for (const s of [session, fork]) {
+    const chat = await createLiveSession(ctx, {
+      id: SessionId('session-chat-history'),
+      meta: { cwd: root, agentPreset: 'standard' },
+    });
+    chat.append('agent-preset/selected', { agentPreset: 'chat' });
+    chat.append('turn/start', { turn: 1 });
+    chat.append(
+      'user/message',
+      createUserMessage({
+        content: [{ type: 'text', text: '聊天里的架构话题' }],
+        source: { kind: 'user' },
+      }),
+      { surfaceOp: 'append' },
+    );
+    for (const s of [session, fork, chat]) {
       await ctx.sessions.flush(s);
       await workspace.attachSession(s.id);
       await ctx.sessionProjectionCache.write(s);
@@ -109,6 +123,13 @@ it('真实投影持久缓存、分叉和压缩日志冷读，以及离线窗口�
     expect(await browser.view({ path: './log/summaries' })).toContain('讨论压缩摘要');
     const search = await browser.view({ path: '/sessions', query: '架构', all: true });
     expect(search).toContain('also in forked session');
+    expect(search).not.toContain('聊天里的架构话题');
+    const ref = { path: 'dsh://session/' + chat.id };
+    expect(await browser.view(ref)).toContain('聊天里的架构话题');
+    const offline = (input: { path: string }) =>
+      viewHistory(join(root, 'sessions'), root, session.id, input);
+    expect(await offline({ path: '/sessions' })).not.toContain(chat.id);
+    expect(await offline(ref)).toContain('聊天里的架构话题');
     const window = await browser.view({ path: './log/0..5' });
     expect(window).toContain('昨晚讨论架构');
     expect(

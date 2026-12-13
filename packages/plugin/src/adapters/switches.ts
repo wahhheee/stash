@@ -6,6 +6,15 @@ import { DEFAULT_SWITCHES, StashError } from '@wahhheee/stash-core';
 import type { SwitchRecord, SwitchScope, SwitchStore } from '@wahhheee/stash-core';
 import type { FileMemoryStore } from './memory-store.ts';
 
+// 预设仅约束当前会话，不能写回继承链中的任何一级。
+export const CHAT_DISABLED = {
+  enabled: false,
+  writable: false,
+  discoverable: false,
+  inheritWorkspace: false,
+  source: 'chat',
+} as const;
+
 const spec = defineDomain({
   name: 'stash_switches',
   version: 1,

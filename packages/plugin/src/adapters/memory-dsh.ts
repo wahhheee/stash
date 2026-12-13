@@ -25,7 +25,8 @@ import { registerMemoryTools, registerStageTools } from './memory-tools.ts';
 import { FileMemoryStore } from './memory-store.ts';
 import { watchResident } from './resident-dsh.ts';
 import { sessionMemoryProjection, SessionMemoryStore } from './session-memory.ts';
-import { DshSwitchStore } from './switches.ts';
+import { isChatAgent } from './preset.ts';
+import { CHAT_DISABLED, DshSwitchStore } from './switches.ts';
 import type { FileTraceSink } from './trace.ts';
 
 /** 生命周期、宿主协议与领域用例之间的边界。 */
@@ -34,6 +35,7 @@ export class MemoryAdapter {
   readonly switches: DshSwitchStore;
   private readonly registrations = new WeakMap<Agent, Promise<(enabled: boolean) => void>>();
   readonly history: Promise<DshHistory>;
+  presetRevision = 0;
   readonly sessionProjection;
   private readonly sessionMemories = new WeakMap<
     Agent,
@@ -77,6 +79,9 @@ export class MemoryAdapter {
             )
           : 0,
     };
+    ctx.on('agent-preset/selected', () => {
+      this.presetRevision++;
+    });
     ctx.on('agent/created', async ({ agent }) => {
       await this.attach(agent);
     });
@@ -98,6 +103,10 @@ export class MemoryAdapter {
   }
 
   async policy(agent: Agent) {
+    return isChatAgent(agent) ? CHAT_DISABLED : this.configuredPolicy(agent);
+  }
+
+  private async configuredPolicy(agent: Agent) {
     if (!this.config.enabled) return resolveSwitches(false);
     const workspace = await this.workspace(agent);
     return resolveSwitches(
@@ -112,6 +121,7 @@ export class MemoryAdapter {
   private async attach(agent: Agent): Promise<void> {
     await this.workspace(agent);
     if (
+      !isChatAgent(agent) &&
       agent.session.inheritedEventCount &&
       !(await this.switches.get({ kind: 'session', id: agent.id }))
     ) {
@@ -133,10 +143,10 @@ export class MemoryAdapter {
         );
       }
     }
-    await this.syncRegistration(agent, (await this.policy(agent)).enabled);
+    await this.syncRegistration(agent);
   }
 
-  async syncRegistration(agent: Agent, enabled: boolean): Promise<void> {
+  async syncRegistration(agent: Agent, enabled?: boolean): Promise<void> {
     let pending = this.registrations.get(agent);
     if (!pending) {
       pending = this.register(agent).catch((error: unknown) => {
@@ -146,7 +156,7 @@ export class MemoryAdapter {
       this.registrations.set(agent, pending);
     }
     const update = await pending;
-    update(enabled);
+    update(enabled ?? (await this.configuredPolicy(agent)).enabled);
   }
 
   private async register(agent: Agent) {
@@ -165,15 +175,19 @@ export class MemoryAdapter {
           name: 'stash',
           order: 100,
           text: ({ toolStep }) => {
-            if (!tools.get('memory_view', agent)) return '';
-            // 宿主在 pre-step 前确定工具表。工具一旦进入请求就保留声明，执行时再校验开关。
+            if (isChatAgent(agent) || !tools.get('memory_view', agent)) return '';
+            // 普通会话中途关闭时保留已声明的工具，执行时再校验开关。
             if (toolStep?.agent === agent) admitted = true;
             return planner ? MAINTENANCE_GUIDE : INSTRUCTIONS;
           },
         });
         if (planner) registerStageTools(scope, agent, this, tools);
         else registerMemoryTools(agent, this, tools);
-        scope.tools.include(tools);
+        // 宿主在 pre-step 前读取工具表。查询时检查预设，兼顾空白会话的原地切换。
+        scope.tools.include({
+          get: (name, viewer) => (isChatAgent(agent) ? undefined : tools.get(name, viewer)),
+          getAll: (viewer) => (isChatAgent(agent) ? [] : tools.getAll(viewer)),
+        });
       },
     });
     this.ctx.effect(() => () => scoped.dispose(), 'stash: agent memory');

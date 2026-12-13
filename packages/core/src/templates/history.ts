@@ -25,6 +25,16 @@ export function historySessions(
   sessions: readonly HistorySession[],
   ids: readonly string[],
 ): string {
+  const visible = new Set(ids);
+  const source = (lineage: HistorySession['lineage']) => {
+    if (!lineage) return '';
+    if (lineage.source && visible.has(lineage.source))
+      return ' | inherited from: ' + lineage.source;
+    const candidates = lineage.candidates.filter((id) => visible.has(id));
+    return candidates.length
+      ? ' | inherited from: unknown; candidates: ' + candidates.join(', ')
+      : '';
+  };
   return (
     'Sessions active in the requested window: ' +
     sessions.length +
@@ -39,10 +49,7 @@ export function historySessions(
           s.created +
           ' | ' +
           sessionRef(s.id) +
-          (s.lineage
-            ? ' | inherited from: ' +
-              (s.lineage.source ?? 'unknown; candidates: ' + s.lineage.candidates.join(', '))
-            : '') +
+          source(s.lineage) +
           (s.memory
             ? ' | rules: ' +
               (s.memory['/RULES.md']?.split(/\r?\n/u).filter((line) => line.trim()).length ?? 0) +

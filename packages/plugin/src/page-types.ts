@@ -30,7 +30,7 @@ export interface MemoryPageData {
     writable: boolean;
     discoverable: boolean;
     inheritWorkspace: boolean;
-    source: 'global' | 'workspace' | 'session';
+    source: 'global' | 'workspace' | 'session' | 'chat';
   };
   files: { workspace: PageFile[]; session: PageFile[] };
   revisions: { workspace: string; session: string };

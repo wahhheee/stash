@@ -61,10 +61,13 @@ export function MaintenancePanel({
   const startId = useRef<string | null>(null);
   const [mode, setMode] = useState<MaintenanceMode>('review');
   const modeGroup = useId();
-  const [attempt, setAttempt] = useState<MaintenanceMode | null>(null);
   const blockReason = busy ? 'loadingMemory' : !enabled ? disabledReason : null;
-  const reason = attempt && blockReason;
-  useEffect(() => setAttempt(null), [blockReason]);
+  const [attempt, setAttempt] = useState<{
+    mode: MaintenanceMode;
+    reason: NonNullable<typeof blockReason>;
+  } | null>(null);
+  if (attempt && attempt.reason !== blockReason) setAttempt(null);
+  const reason = attempt && attempt.reason === blockReason ? attempt.reason : null;
   const token = useRef(0),
     lock = useRef(false);
 
@@ -217,11 +220,15 @@ export function MaintenancePanel({
                 name={modeGroup}
                 checked={mode === value}
                 aria-disabled={blockReason ? true : undefined}
-                aria-describedby={reason && attempt === value ? modeGroup + '-reason' : undefined}
-                onClick={() => setAttempt(blockReason ? value : null)}
+                aria-describedby={
+                  reason && attempt?.mode === value ? modeGroup + '-reason' : undefined
+                }
+                onClick={() =>
+                  setAttempt(blockReason ? { mode: value, reason: blockReason } : null)
+                }
                 onChange={() => {
                   if (blockReason) {
-                    setAttempt(value);
+                    setAttempt({ mode: value, reason: blockReason });
                     return;
                   }
                   setAttempt(null);

@@ -250,6 +250,7 @@ it('记忆不可用时，切换模式仍解释原因且不发起整理', async (
   const props = { call, t: (key: keyof typeof zh) => zh[key] };
   const view = render(<MaintenancePanel {...props} enabled={false} />);
   await screen.findByRole('article');
+  await waitFor(() => expect(screen.queryByText(zh.loadingMemory)).toBeNull());
   const auto = screen.getByRole<HTMLInputElement>('radio', { name: zh.maintAuto });
   fireEvent.click(auto);
   const hint = screen.getByText(zh.maintDisabled);

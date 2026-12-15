@@ -287,9 +287,6 @@ importers:
 
   packages/plugin:
     dependencies:
-      '@deepseek-ai/dsh-home-paths':
-        specifier: 0.3.0-rc.1
-        version: 0.3.0-rc.1(@deepseek-ai/cordis@4.2.0)
       '@deepseek-ai/schemastery':
         specifier: ~3.20.0
         version: 3.20.0
@@ -366,6 +363,9 @@ importers:
       '@deepseek-ai/dsh-compaction-basic':
         specifier: 0.3.0-rc.1
         version: 0.3.0-rc.1(4cb637222070382cae42d7a75d3525ff)
+      '@deepseek-ai/dsh-home-paths':
+        specifier: 0.3.0-rc.1
+        version: 0.3.0-rc.1(@deepseek-ai/cordis@4.2.0)
       '@deepseek-ai/dsh-llm':
         specifier: 0.3.0-rc.1
         version: 0.3.0-rc.1(@deepseek-ai/cordis@4.2.0)(@deepseek-ai/dsh-error@0.3.0-rc.1(@deepseek-ai/cordis@4.2.0))
